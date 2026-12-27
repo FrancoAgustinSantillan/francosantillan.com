@@ -1,0 +1,304 @@
+---
+import Base from '../layouts/Base.astro';
+import { API, dias, fija, principales, desayunos, aptitudes, type Comida } from '../data/ridis';
+
+const grupos: { id: string; titulo: string; ayuda: string; comidas: Comida[] }[] = [
+  { id: 'principales', titulo: 'Almuerzos y cenas', ayuda: 'Marcá todas las que te tienten.', comidas: principales },
+  { id: 'desayunos', titulo: 'Desayunos', ayuda: 'Marcá todos los que te tienten.', comidas: desayunos },
+];
+const config = {
+  api: API,
+  dias: dias.map((d) => ({ id: d.id, nombre: d.nombre })),
+  grupos: grupos.map((g) => ({ id: g.id, titulo: g.titulo, comidas: g.comidas.map((c) => ({ id: c.id, nombre: c.nombre })) })),
+};
+---
+<Base title="Comidas en las sierras" description="Votación de comidas para el viaje." noindex>
+  <header class="page-head">
+    <h1>Comidas en las sierras</h1>
+    <p class="tagline">Del miércoles 30 a la noche al domingo 3 con el desayuno. Votá qué querés comer y marcá qué días estás.</p>
+  </header>
+
+  <form id="acceso" class="panel" autocomplete="off">
+    <label for="codigo">Código para entrar</label>
+    <div class="fila">
+      <input id="codigo" name="codigo" type="password" required autocapitalize="none" />
+      <button type="submit">Entrar</button>
+    </div>
+    <p id="acceso-error" class="error" hidden></p>
+  </form>
+
+  <div id="contenido" hidden>
+    <section class="restriccion panel">
+      <h2>A tener en cuenta</h2>
+      <p>
+        Alguien del grupo no come <b>papa, batata, zanahoria ni berenjena</b>, y boniato muy poco. Carnes de todo, verduras de hoja y verdes, y palta sí.
+        Pimiento y cebolla <b>están por confirmar</b>.
+      </p>
+      <ul class="leyenda">
+        {Object.values(aptitudes).map((a) => <li><span class={`badge ${a.clase}`}>{a.etiqueta}</span></li>)}
+      </ul>
+    </section>
+
+    <form id="voto">
+      <section>
+        <h2>Vos</h2>
+        <label for="nombre">Tu nombre</label>
+        <input id="nombre" name="nombre" maxlength="40" required />
+        <p class="muted chico">Si ya votaste, poné el mismo nombre y se cargan tus respuestas para cambiarlas.</p>
+
+        <fieldset>
+          <legend>¿Qué días estás?</legend>
+          {dias.map((d) => (
+            <label class="check">
+              <input type="checkbox" name="dias" value={d.id} />
+              <span><b>{d.nombre}</b> <span class="muted">· {d.comidas}</span></span>
+            </label>
+          ))}
+        </fieldset>
+
+        <label for="ninos">¿Cuántos niños vienen con vos?</label>
+        <select id="ninos" name="ninos">
+          {[0, 1, 2, 3].map((n) => <option value={n}>{n}</option>)}
+        </select>
+      </section>
+
+      <section>
+        <h2>Ya definido</h2>
+        <div class="comida fija">
+          <span><b>{fija.nombre}</b> <span class="muted">· {fija.cuando}</span><br /><span class="muted chico">{fija.detalle}</span></span>
+        </div>
+      </section>
+
+      {grupos.map((g) => (
+        <section>
+          <h2>{g.titulo}</h2>
+          <p class="muted chico">{g.ayuda}</p>
+          {g.comidas.map((c) => (
+            <label class="comida check">
+              <input type="checkbox" name="comidas" value={c.id} />
+              <span>
+                <b>{c.nombre}</b> <span class={`badge ${aptitudes[c.aptitud].clase}`}>{aptitudes[c.aptitud].etiqueta}</span><br />
+                <span class="muted chico">{c.nota ? `${c.detalle} ${c.nota}` : c.detalle}</span>
+              </span>
+            </label>
+          ))}
+        </section>
+      ))}
+
+      <section>
+        <label for="comentario">¿Alguna idea, antojo o algo que no comés?</label>
+        <textarea id="comentario" name="comentario" maxlength="300" rows="3"></textarea>
+        <div class="fila">
+          <button type="submit" id="guardar">Guardar mi voto</button>
+          <span id="estado" class="muted" role="status"></span>
+        </div>
+      </section>
+    </form>
+
+    <section id="resultados">
+      <h2>Cómo va</h2>
+      <p id="resumen" class="muted"></p>
+      <h3>Quiénes están cada día</h3>
+      <ul id="por-dia" class="barras"></ul>
+      <div id="ranking"></div>
+      <h3>Comentarios</h3>
+      <ul id="comentarios" class="comentarios"></ul>
+    </section>
+  </div>
+
+  <script id="config" type="application/json" set:html={JSON.stringify(config)} />
+  <script>
+    type Voto = { nombre: string; dias: string[]; ninos: number; comidas: string[]; comentario: string };
+    const cfg = JSON.parse(document.getElementById('config')!.textContent!);
+    const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const CLAVE = 'ridis-codigo';
+    let codigo = localStorage.getItem(CLAVE) || '';
+    let votos: Voto[] = [];
+
+    const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+    async function api(metodo: 'GET' | 'POST', body?: unknown) {
+      const r = await fetch(`${cfg.api}/votos`, {
+        method: metodo,
+        headers: { 'X-Codigo': codigo, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status });
+      return data;
+    }
+
+    function el(tag: string, props: Record<string, string> = {}, ...hijos: (Node | string)[]) {
+      const e = document.createElement(tag);
+      for (const [k, v] of Object.entries(props)) e.setAttribute(k, v);
+      e.append(...hijos); // los textos entran como texto, nunca como HTML
+      return e;
+    }
+
+    function barra(etiqueta: string, n: number, max: number, detalle: string) {
+      const pct = max ? Math.round((n / max) * 100) : 0;
+      return el('li', {},
+        el('div', { class: 'barra-fila' }, el('span', {}, etiqueta), el('b', {}, String(n))),
+        el('div', { class: 'barra' }, el('span', { style: `width:${pct}%` })),
+        el('div', { class: 'muted chico' }, detalle),
+      );
+    }
+
+    function pintar() {
+      const adultos = votos.length;
+      const ninos = votos.reduce((s, v) => s + (v.ninos || 0), 0);
+      $('resumen').textContent = adultos
+        ? `Votaron ${adultos} ${adultos === 1 ? 'persona' : 'personas'}${ninos ? `, con ${ninos} ${ninos === 1 ? 'niño' : 'niños'}` : ''}.`
+        : 'Todavía nadie votó. ¡Sé la primera persona!';
+
+      const porDia = $('por-dia');
+      porDia.replaceChildren();
+      const maxDia = Math.max(1, ...cfg.dias.map((d: any) => votos.filter((v) => v.dias.includes(d.id)).length));
+      for (const d of cfg.dias) {
+        const estan = votos.filter((v) => v.dias.includes(d.id));
+        const chicos = estan.reduce((s, v) => s + (v.ninos || 0), 0);
+        const det = estan.length ? estan.map((v) => v.nombre).join(', ') + (chicos ? ` · ${chicos} ${chicos === 1 ? 'niño' : 'niños'}` : '') : 'Nadie todavía';
+        porDia.append(barra(d.nombre, estan.length, maxDia, det));
+      }
+
+      const ranking = $('ranking');
+      ranking.replaceChildren();
+      for (const g of cfg.grupos) {
+        const filas = g.comidas
+          .map((c: any) => ({ ...c, quienes: votos.filter((v) => v.comidas.includes(c.id)).map((v) => v.nombre) }))
+          .sort((a: any, b: any) => b.quienes.length - a.quienes.length);
+        const max = Math.max(1, ...filas.map((f: any) => f.quienes.length));
+        const ul = el('ul', { class: 'barras' });
+        for (const f of filas) ul.append(barra(f.nombre, f.quienes.length, max, f.quienes.join(', ') || 'Sin votos'));
+        ranking.append(el('h3', {}, g.titulo), ul);
+      }
+
+      const com = $('comentarios');
+      com.replaceChildren();
+      const conComentario = votos.filter((v) => v.comentario);
+      if (!conComentario.length) com.append(el('li', { class: 'muted' }, 'Sin comentarios todavía.'));
+      for (const v of conComentario) com.append(el('li', {}, el('b', {}, v.nombre + ': '), v.comentario));
+    }
+
+    async function cargar() {
+      votos = (await api('GET')).votos;
+      pintar();
+    }
+
+    function llenarForm(v: Voto) {
+      const f = $<HTMLFormElement>('voto');
+      f.querySelectorAll<HTMLInputElement>('input[name=dias]').forEach((i) => (i.checked = v.dias.includes(i.value)));
+      f.querySelectorAll<HTMLInputElement>('input[name=comidas]').forEach((i) => (i.checked = v.comidas.includes(i.value)));
+      $<HTMLSelectElement>('ninos').value = String(v.ninos || 0);
+      $<HTMLTextAreaElement>('comentario').value = v.comentario || '';
+    }
+
+    async function entrar() {
+      try {
+        await cargar();
+        localStorage.setItem(CLAVE, codigo);
+        $('acceso').hidden = true;
+        $('contenido').hidden = false;
+        const yo = localStorage.getItem('ridis-nombre');
+        if (yo) {
+          $<HTMLInputElement>('nombre').value = yo;
+          const v = votos.find((x) => norm(x.nombre) === norm(yo));
+          if (v) llenarForm(v);
+        }
+      } catch (e: any) {
+        localStorage.removeItem(CLAVE);
+        const err = $('acceso-error');
+        err.textContent = e.status === 401 ? 'Código incorrecto.' : 'No se pudo conectar. Probá de nuevo en un rato.';
+        err.hidden = false;
+      }
+    }
+
+    $('acceso').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      codigo = $<HTMLInputElement>('codigo').value.trim().toLowerCase();
+      entrar();
+    });
+
+    $('nombre').addEventListener('change', () => {
+      const v = votos.find((x) => norm(x.nombre) === norm($<HTMLInputElement>('nombre').value));
+      if (v) {
+        llenarForm(v);
+        $('estado').textContent = 'Cargué tu voto anterior: cambiá lo que quieras y guardá.';
+      }
+    });
+
+    $('voto').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const f = new FormData($<HTMLFormElement>('voto'));
+      const estado = $('estado');
+      const boton = $<HTMLButtonElement>('guardar');
+      const nombre = String(f.get('nombre') || '').trim();
+      const diasSel = f.getAll('dias').map(String);
+      if (!diasSel.length) {
+        estado.textContent = 'Marcá al menos un día.';
+        return;
+      }
+      boton.disabled = true;
+      estado.textContent = 'Guardando…';
+      try {
+        await api('POST', {
+          nombre,
+          dias: diasSel,
+          ninos: Number(f.get('ninos') || 0),
+          comidas: f.getAll('comidas').map(String),
+          comentario: String(f.get('comentario') || ''),
+        });
+        localStorage.setItem('ridis-nombre', nombre);
+        await cargar();
+        estado.textContent = '¡Listo, guardado! Podés cambiarlo cuando quieras.';
+        $('resultados').scrollIntoView({ behavior: 'smooth' });
+      } catch (e: any) {
+        estado.textContent = `No se pudo guardar: ${e.message}`;
+      } finally {
+        boton.disabled = false;
+      }
+    });
+
+    if (codigo) entrar();
+  </script>
+
+  <!-- Global: el JS crea las barras y los comentarios, y los estilos con scope de Astro no les llegan. Solo se carga en esta página. -->
+  <style is:global>
+    .panel { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 16px 18px; }
+    .panel h2 { margin-top: 0; }
+    label { display: block; font-weight: 600; margin: 16px 0 6px; }
+    input:not([type=checkbox]), select, textarea {
+      width: 100%; box-sizing: border-box; font: inherit; color: var(--fg); background: var(--surface);
+      border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px;
+    }
+    select { width: auto; }
+    .fila { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+    .fila input { flex: 1; min-width: 160px; }
+    button {
+      font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 8px;
+      padding: 9px 16px; cursor: pointer;
+    }
+    @media (prefers-color-scheme: dark) { button { color: #141416; } }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    fieldset { border: 0; padding: 0; margin: 16px 0 0; }
+    legend { font-weight: 600; margin-bottom: 4px; }
+    .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; margin: 0; padding: 8px 0; cursor: pointer; }
+    .check input { margin-top: 5px; width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+    .comida { border-top: 1px solid var(--line); padding: 12px 0; }
+    .comida.fija { display: block; }
+    .chico { font-size: 0.88rem; }
+    .error { color: #c0392b; margin: 8px 0 0; }
+    .restriccion { margin-top: 0; }
+    .leyenda { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; vertical-align: 2px; }
+    .badge.apta { color: var(--green); }
+    .badge.adaptable { color: var(--accent); }
+    .badge.confirmar { color: var(--amber); }
+    .barras li { margin: 0 0 12px; }
+    .barra-fila { display: flex; justify-content: space-between; gap: 12px; }
+    .barra { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 4px 0 2px; }
+    .barra span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+    .comentarios li { padding: 6px 0; border-top: 1px solid var(--line); }
+    h3 { margin: 28px 0 12px; font-size: 1.05rem; }
+  </style>
+</Base>

@@ -1,0 +1,8 @@
+name = "ridis-votos"
+main = "src/index.js"
+compatibility_date = "2025-08-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ridis-votos"
+database_id = "25be0be6-a93a-4ac2-9e09-2f63bc1bce07"
