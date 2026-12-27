@@ -1,0 +1,66 @@
+name: Mail de eventos para Roci
+
+# La rutina semanal (lunes 8:00 ART) sube eventos/AAAA-MM-DD.json a la rama roci-eventos.
+# Este workflow corre desde main una hora después, toma el archivo de esta semana y lo manda.
+# Corre por schedule a propósito: así siempre se usa la versión de main de este archivo y del
+# script, y nada que se suba a roci-eventos puede cambiar lo que se hace con los secrets.
+# Si la rutina no subió nada esta semana, no se manda mail.
+
+on:
+  schedule:
+    - cron: "0 12 * * 1" # lunes 12:00 UTC = 9:00 ART = 6:00 CDMX
+  workflow_dispatch:
+    inputs:
+      archivo:
+        description: "Archivo a mandar (ej. eventos/2026-12-28.json); vacío = el de esta semana"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  mail:
+    runs-on: ubuntu-latest
+    environment: roci-mail
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@v7
+        with:
+          ref: roci-eventos
+          path: datos
+          persist-credentials: false
+
+      - name: Elegir el archivo
+        id: elegir
+        env:
+          ARCHIVO: ${{ inputs.archivo }}
+        run: |
+          if [ -n "$ARCHIVO" ]; then
+            if ! printf '%s' "$ARCHIVO" | grep -Eq '^eventos/[0-9]{4}-[0-9]{2}-[0-9]{2}\.json$'; then
+              echo "::error::Nombre de archivo inválido."
+              exit 1
+            fi
+            ruta="datos/$ARCHIVO"
+          else
+            ruta="datos/eventos/$(date -u +%F).json"
+          fi
+          if [ ! -f "$ruta" ]; then
+            echo "::warning::No hay $ruta: la rutina no subió eventos esta semana."
+            exit 0
+          fi
+          echo "ruta=$ruta" >> "$GITHUB_OUTPUT"
+
+      - name: Validar
+        if: steps.elegir.outputs.ruta
+        run: python3 scripts/roci_eventos_mail.py "${{ steps.elegir.outputs.ruta }}" --dry-run
+
+      - name: Mandar
+        if: steps.elegir.outputs.ruta
+        env:
+          SMTP_USER: ${{ secrets.GMAIL_USER }}
+          SMTP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.ROCI_EMAIL }}
+        run: python3 scripts/roci_eventos_mail.py "${{ steps.elegir.outputs.ruta }}"
