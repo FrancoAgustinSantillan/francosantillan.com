@@ -202,7 +202,8 @@ def enviar(asunto, texto_plano, html_cuerpo=None):
     if html_cuerpo:
         msg.add_alternative(html_cuerpo, subtype="html")
     with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s:
-        s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
+        # Google muestra la contraseña de aplicación en grupos con espacios; no forman parte de ella.
+        s.login(os.environ["SMTP_USER"].strip(), "".join(os.environ["SMTP_PASSWORD"].split()))
         s.send_message(msg)
 
 
