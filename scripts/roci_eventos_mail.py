@@ -173,11 +173,55 @@ def armar_html(semana, eventos):
     return "\n".join(partes)
 
 
+BIENVENIDA_ASUNTO = "Te armé un resumen semanal de eventos del sector"
+BIENVENIDA = """Hola Roci!
+
+Te armé algo que quizás te sirva: desde este lunes 28, todos los lunes temprano te va a llegar un mail con eventos de arquitectura, construcción e inmobiliario en CDMX y alrededores: expos, congresos, charlas, networking, talleres y cursos.
+
+Cómo funciona:
+- Cada lunes un asistente de IA busca en la web los eventos de las próximas 8 semanas (y las expos grandes con más anticipación) y verifica fecha y lugar en la página del evento.
+- Te llegan agrupados por sector, con fecha, lugar, costo si se sabe y el link para registrarte.
+- No se repiten de una semana a otra.
+- Si alguna semana no encuentra nada, igual te llega un mail avisando.
+
+Como lo arma una IA puede haber algún error, así que antes de ir o de pagar algo confirmá en el sitio del evento.
+
+Si se te ocurre algo para mejorar (otros temas, zonas, tipos de eventos, que llegue otro día, lo que sea), respondé este mail y lo ajusto.
+
+Abrazo,
+Franco
+"""
+
+
+def enviar(asunto, texto_plano, html_cuerpo=None):
+    msg = EmailMessage()
+    msg["Subject"] = asunto
+    msg["From"] = os.environ["SMTP_USER"]
+    msg["To"] = os.environ["MAIL_TO"]
+    msg.set_content(texto_plano)
+    if html_cuerpo:
+        msg.add_alternative(html_cuerpo, subtype="html")
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s:
+        s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
+        s.send_message(msg)
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("archivo")
+    p.add_argument("archivo", nargs="?")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--bienvenida", action="store_true", help="manda el mail de presentación")
     args = p.parse_args()
+
+    if args.bienvenida:
+        if args.dry_run:
+            print(BIENVENIDA)
+        else:
+            enviar(BIENVENIDA_ASUNTO, BIENVENIDA)
+            print("Mail de bienvenida enviado.")
+        return 0
+    if not args.archivo:
+        p.error("falta el archivo JSON")
 
     with open(args.archivo, encoding="utf-8") as f:
         datos = json.load(f)
@@ -192,16 +236,11 @@ def main():
         print(cuerpo)
         return 0
 
-    msg = EmailMessage()
-    msg["Subject"] = f"Eventos del sector en CDMX: semana del {semana.isoformat()} ({len(eventos)})"
-    msg["From"] = os.environ["SMTP_USER"]
-    msg["To"] = os.environ["MAIL_TO"]
-    msg.set_content(cuerpo)
-    msg.add_alternative(armar_html(semana, eventos), subtype="html")
-
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s:
-        s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
-        s.send_message(msg)
+    enviar(
+        f"Eventos del sector en CDMX: semana del {semana.isoformat()} ({len(eventos)})",
+        cuerpo,
+        armar_html(semana, eventos),
+    )
     print(f"Mail enviado con {len(eventos)} eventos.")
     return 0
 

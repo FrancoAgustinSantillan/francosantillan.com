@@ -14,6 +14,10 @@ on:
       archivo:
         description: "Archivo a mandar (ej. eventos/2026-12-28.json); vacío = el de esta semana"
         required: false
+      bienvenida:
+        description: "Mandar solo el mail de presentación (ignora el archivo)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,7 +37,16 @@ jobs:
           path: datos
           persist-credentials: false
 
+      - name: Mandar la presentación
+        if: inputs.bienvenida
+        env:
+          SMTP_USER: ${{ secrets.GMAIL_USER }}
+          SMTP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.ROCI_EMAIL }}
+        run: python3 scripts/roci_eventos_mail.py --bienvenida
+
       - name: Elegir el archivo
+        if: ${{ !inputs.bienvenida }}
         id: elegir
         env:
           ARCHIVO: ${{ inputs.archivo }}
