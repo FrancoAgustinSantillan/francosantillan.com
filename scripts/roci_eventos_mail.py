@@ -188,7 +188,7 @@ Como lo arma una IA puede haber algún error, así que antes de ir o de pagar al
 
 Si se te ocurre algo para mejorar (otros temas, zonas, tipos de eventos, que llegue otro día, lo que sea), respondé este mail y lo ajusto.
 
-Abrazo,
+Besis,
 Franco
 """
 
