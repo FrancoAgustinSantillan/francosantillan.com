@@ -201,9 +201,20 @@ def enviar(asunto, texto_plano, html_cuerpo=None):
     msg.set_content(texto_plano)
     if html_cuerpo:
         msg.add_alternative(html_cuerpo, subtype="html")
+    usuario = os.environ["SMTP_USER"].strip()
+    # Google muestra la contraseña de aplicación en grupos con espacios; no forman parte de ella.
+    clave = "".join(os.environ["SMTP_PASSWORD"].split())
     with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s:
-        # Google muestra la contraseña de aplicación en grupos con espacios; no forman parte de ella.
-        s.login(os.environ["SMTP_USER"].strip(), "".join(os.environ["SMTP_PASSWORD"].split()))
+        try:
+            s.login(usuario, clave)
+        except (smtplib.SMTPException, OSError) as e:
+            # Diagnóstico sin revelar la contraseña: solo su forma.
+            forma = "16 letras, como una contraseña de aplicación" if re.fullmatch(r"[a-z]{16}", clave) else (
+                f"{len(clave)} caracteres, no 16 letras minúsculas: no parece una contraseña de aplicación"
+            )
+            print(f"::error::Gmail rechazó el login ({type(e).__name__}). Usuario con @gmail.com: "
+                  f"{usuario.endswith('@gmail.com')}. La contraseña guardada tiene {forma}.")
+            raise
         s.send_message(msg)
 
 
