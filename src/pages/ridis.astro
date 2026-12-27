@@ -64,7 +64,10 @@ const config = {
 
   <form id="voto" hidden novalidate>
     <section class="paso" data-paso="1" data-nombre="Quién sos" hidden>
-      <h2>¿Quién sos?</h2>
+      <div class="encabezado-paso">
+        <h2>¿Quién sos?</h2>
+        <button type="button" id="ver" class="link">Ver cómo va →</button>
+      </div>
       <label for="nombre">Tu nombre</label>
       <input id="nombre" name="nombre" maxlength="40" autocomplete="given-name" />
       <p class="ayuda">Si ya votaste, poné el mismo nombre y se cargan tus respuestas.</p>
@@ -259,6 +262,12 @@ const config = {
     });
     $('atras').addEventListener('click', () => paso > 1 && mostrarPaso(paso - 1));
     $('cambiar').addEventListener('click', () => mostrarPaso(1));
+    $('ver').addEventListener('click', () => mostrarResultados());
+
+    function yaVote() {
+      const yo = localStorage.getItem('ridis-nombre');
+      return !!yo && votos.some((x) => norm(x.nombre) === norm(yo));
+    }
 
     async function guardar() {
       const boton = $<HTMLButtonElement>('siguiente');
@@ -340,8 +349,12 @@ const config = {
       $('barra').hidden = true;
       $('resultados').hidden = false;
       $('res-titulo').textContent = recienGuardado ? '¡Listo, llegaste! Así va la votación' : 'Así va la votación';
-      avanzar(100);
-      textoFaltan(0);
+      const vote = yaVote();
+      $('cambiar').textContent = vote ? 'Cambiar mi voto' : 'Votar ahora';
+      $('cambiar').className = vote ? 'secundario' : '';
+      // Quien solo mira todavía no llegó a la casa.
+      avanzar(vote ? 100 : 0);
+      textoFaltan(vote ? 0 : TOTAL);
       pintar();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -475,7 +488,9 @@ const config = {
     .paso-txt { color: var(--muted); font-size: 0.9rem; }
 
     #resultados h3 { margin: 26px 0 12px; font-size: 1.05rem; }
-    #resultados .secundario { margin-top: 24px; }
+    #cambiar { margin-top: 24px; }
+    .encabezado-paso { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    button.link { background: none; color: var(--accent); padding: 4px 0; font-weight: 600; font-size: 0.95rem; }
     .barras li { margin: 0 0 12px; }
     .barra-fila { display: flex; justify-content: space-between; gap: 12px; }
     .barra { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 4px 0 2px; }
