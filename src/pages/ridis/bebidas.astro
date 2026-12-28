@@ -1,0 +1,308 @@
+---
+import Base from '../../layouts/Base.astro';
+import Escena from '../../components/ridis/Escena.astro';
+import '../../styles/ridis.css';
+import { API, niveles, conAlcohol, sinAlcohol, infusiones, type Bebida } from '../../data/ridis';
+
+const grupos: { id: string; titulo: string; bebidas: Bebida[] }[] = [
+  { id: 'alcohol', titulo: 'Con alcohol', bebidas: conAlcohol },
+  { id: 'sin', titulo: 'Sin alcohol', bebidas: sinAlcohol },
+  { id: 'infusiones', titulo: 'Mate, café y desayuno', bebidas: infusiones },
+];
+const config = {
+  api: API,
+  niveles,
+  grupos: grupos.map((g) => ({ id: g.id, titulo: g.titulo, bebidas: g.bebidas.map((b) => ({ id: b.id, nombre: b.nombre })) })),
+};
+
+---
+<Base title="Bebidas en las sierras" description="Votación de bebidas para el viaje." noindex sinNav>
+  <Escena />
+
+  <h1 class="titulo">Bebidas en las sierras</h1>
+
+  <form id="acceso" class="paso" autocomplete="off">
+    <p class="bajada">Para saber qué y cuánto comprar. Son 4 pasos cortitos.</p>
+    <label for="codigo">Código para entrar</label>
+    <div class="fila">
+      <input id="codigo" name="codigo" type="password" required autocapitalize="none" />
+      <button type="submit">Entrar</button>
+    </div>
+    <p id="acceso-error" class="error" hidden></p>
+  </form>
+
+  <form id="voto" hidden novalidate>
+    <section class="paso" data-paso="1" hidden>
+      <div class="encabezado-paso">
+        <h2>¿Quién sos?</h2>
+        <button type="button" id="ver" class="link">Ver cómo va →</button>
+      </div>
+      <label for="nombre">Tu nombre</label>
+      <input id="nombre" name="nombre" maxlength="40" autocomplete="given-name" />
+      <p class="ayuda">El mismo que usaste en las comidas. Si ya votaste, se cargan tus respuestas.</p>
+      <label id="nivel-label">¿Cuánto alcohol tomás?</label>
+      <div class="segmentos nivel" role="radiogroup" aria-labelledby="nivel-label">
+        {niveles.map((n, i) => (
+          <label class="segmento"><input type="radio" name="alcohol" value={i} checked={i === 2} /><span>{n}</span></label>
+        ))}
+      </div>
+      <p class="ayuda">Es para calcular cantidades, nadie te juzga.</p>
+    </section>
+
+    <section class="paso" data-paso="2" hidden>
+      <h2>¿Qué tomás con alcohol?</h2>
+      <p class="ayuda">Tocá todo lo que te guste.</p>
+      <div class="opciones">
+        {conAlcohol.map((b) => (
+          <label class="opcion">
+            <input type="checkbox" name="bebidas" value={b.id} />
+            <span><b>{b.nombre}</b><br /><span class="detalle">{b.detalle}</span></span>
+          </label>
+        ))}
+      </div>
+    </section>
+
+    <section class="paso" data-paso="3" hidden>
+      <h2>¿Y sin alcohol?</h2>
+      <p class="ayuda">Para todos los días, y para los chicos.</p>
+      <div class="opciones">
+        {sinAlcohol.map((b) => (
+          <label class="opcion">
+            <input type="checkbox" name="bebidas" value={b.id} />
+            <span><b>{b.nombre}</b><br /><span class="detalle">{b.detalle}</span></span>
+          </label>
+        ))}
+      </div>
+      <h3 class="subtitulo">Mate, café y desayuno</h3>
+      <div class="opciones">
+        {infusiones.map((b) => (
+          <label class="opcion">
+            <input type="checkbox" name="bebidas" value={b.id} />
+            <span><b>{b.nombre}</b><br /><span class="detalle">{b.detalle}</span></span>
+          </label>
+        ))}
+      </div>
+    </section>
+
+    <section class="paso" data-paso="4" hidden>
+      <h2>¿Algo más?</h2>
+      <label for="comentario">Una marca, un trago que preparás o algo que no tomás (opcional)</label>
+      <textarea id="comentario" name="comentario" maxlength="300" rows="3"></textarea>
+      <div id="repaso" class="repaso"></div>
+      <p id="estado" class="ayuda" role="status"></p>
+    </section>
+  </form>
+
+  <section id="resultados" class="paso" hidden>
+    <h2 id="res-titulo">Cómo va</h2>
+    <p id="resumen" class="ayuda"></p>
+    <h3>Cuánto toma cada uno</h3>
+    <ul id="por-nivel" class="barras"></ul>
+    <div id="ranking"></div>
+    <h3>Comentarios</h3>
+    <ul id="comentarios" class="comentarios"></ul>
+    <div class="acciones">
+      <button type="button" id="cambiar" class="secundario">Cambiar mi voto</button>
+      <a class="boton secundario" href="/ridis/">Ver las comidas</a>
+    </div>
+  </section>
+
+  <nav id="barra" class="barra-pasos" hidden>
+    <div class="progreso"><span id="progreso"></span></div>
+    <div class="botones">
+      <button type="button" id="atras" class="secundario">Atrás</button>
+      <span id="paso-txt" class="paso-txt"></span>
+      <button type="button" id="siguiente">Siguiente</button>
+    </div>
+  </nav>
+
+  <script id="config" type="application/json" set:html={JSON.stringify(config)} />
+  <script>
+    import { $, norm, el, crearApi, crearCamino, barra, ranking, CLAVE_CODIGO, CLAVE_NOMBRE } from '../../scripts/ridis';
+    type Voto = { nombre: string; bebidas: string[]; alcohol: number; comentario: string };
+    const cfg = JSON.parse(document.getElementById('config')!.textContent!);
+    const TOTAL = 4;
+    const ALCOHOL = new Set<string>(cfg.grupos[0].bebidas.map((b: any) => b.id));
+    let codigo = localStorage.getItem(CLAVE_CODIGO) || '';
+    let votos: Voto[] = [];
+    let paso = 1;
+
+    const form = $<HTMLFormElement>('voto');
+    const pasos = [...form.querySelectorAll<HTMLElement>('.paso')];
+    const api = crearApi(cfg.api, '/bebidas', () => codigo);
+    const { avanzar, textoFaltan } = crearCamino();
+
+    const marcados = (nombre: string) =>
+      [...form.querySelectorAll<HTMLInputElement>(`input[name=${nombre}]:checked`)].map((i) => i.value);
+    const nivel = () => Number(marcados('alcohol')[0] ?? 2);
+
+    // Quien no toma alcohol se saltea el paso 2.
+    const siguientePaso = (n: number) => (n === 1 && nivel() === 0 ? 3 : n + 1);
+    const pasoAnterior = (n: number) => (n === 3 && nivel() === 0 ? 1 : n - 1);
+
+    function mostrarPaso(n: number) {
+      paso = n;
+      pasos.forEach((p) => (p.hidden = Number(p.dataset.paso) !== n));
+      $('resultados').hidden = true;
+      form.hidden = false;
+      $('barra').hidden = false;
+      $('atras').style.visibility = n === 1 ? 'hidden' : 'visible';
+      $('siguiente').textContent = n === TOTAL ? 'Guardar' : 'Siguiente';
+      $('paso-txt').textContent = `Paso ${n} de ${TOTAL}`;
+      $('progreso').style.width = `${((n - 1) / TOTAL) * 100}%`;
+      avanzar(((n - 1) / TOTAL) * 100);
+      textoFaltan(TOTAL - n + 1);
+      if (n === TOTAL) armarRepaso();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function avisar(msg: string) {
+      const seccion = pasos.find((p) => Number(p.dataset.paso) === paso)!;
+      let aviso = seccion.querySelector<HTMLElement>('.aviso');
+      if (!aviso) {
+        aviso = el('p', { class: 'aviso error', role: 'alert' });
+        seccion.append(aviso);
+      }
+      aviso.textContent = msg;
+    }
+
+    function elegidas() {
+      // Si dice que no toma, no se guardan bebidas con alcohol aunque haya quedado alguna marcada.
+      return marcados('bebidas').filter((id) => nivel() > 0 || !ALCOHOL.has(id));
+    }
+
+    function armarRepaso() {
+      const nombres = new Map<string, string>();
+      cfg.grupos.forEach((g: any) => g.bebidas.forEach((b: any) => nombres.set(b.id, b.nombre)));
+      $('repaso').replaceChildren(
+        el('h3', {}, 'Tu voto'),
+        el('p', {}, el('b', {}, 'Alcohol: '), cfg.niveles[nivel()]),
+        el('p', {}, el('b', {}, 'Bebidas: '), elegidas().map((id) => nombres.get(id)!).join(', ') || 'ninguna todavía, podés volver atrás'),
+      );
+    }
+
+    $('siguiente').addEventListener('click', async () => {
+      if (paso === 1 && !$<HTMLInputElement>('nombre').value.trim()) return avisar('Poné tu nombre para seguir.');
+      pasos.forEach((p) => p.querySelector('.aviso')?.remove());
+      if (paso < TOTAL) return mostrarPaso(siguientePaso(paso));
+      await guardar();
+    });
+    $('atras').addEventListener('click', () => paso > 1 && mostrarPaso(pasoAnterior(paso)));
+    $('cambiar').addEventListener('click', () => mostrarPaso(1));
+    $('ver').addEventListener('click', () => mostrarResultados());
+
+    function yaVote() {
+      const yo = localStorage.getItem(CLAVE_NOMBRE);
+      return !!yo && votos.some((x) => norm(x.nombre) === norm(yo));
+    }
+
+    async function guardar() {
+      const boton = $<HTMLButtonElement>('siguiente');
+      const estado = $('estado');
+      const nombre = $<HTMLInputElement>('nombre').value.trim();
+      boton.disabled = true;
+      estado.textContent = 'Guardando…';
+      try {
+        await api('POST', { nombre, alcohol: nivel(), bebidas: elegidas(), comentario: $<HTMLTextAreaElement>('comentario').value });
+        localStorage.setItem(CLAVE_NOMBRE, nombre);
+        estado.textContent = '';
+        await cargar();
+        mostrarResultados(true);
+      } catch (e: any) {
+        estado.textContent = `No se pudo guardar: ${e.message}. Probá de nuevo.`;
+      } finally {
+        boton.disabled = false;
+      }
+    }
+
+    function pintar() {
+      const n = votos.length;
+      $('resumen').textContent = n ? `Votaron ${n} ${n === 1 ? 'persona' : 'personas'}.` : 'Todavía nadie votó.';
+
+      const porNivel = $('por-nivel');
+      porNivel.replaceChildren();
+      const grupos = cfg.niveles.map((_: string, i: number) => votos.filter((v) => v.alcohol === i));
+      const max = Math.max(1, ...grupos.map((g: Voto[]) => g.length));
+      cfg.niveles.forEach((etiqueta: string, i: number) =>
+        porNivel.append(barra(etiqueta, grupos[i].length, max, grupos[i].map((v: Voto) => v.nombre).join(', ') || 'Nadie')),
+      );
+
+      const rank = $('ranking');
+      rank.replaceChildren();
+      for (const g of cfg.grupos) {
+        rank.append(el('h3', {}, g.titulo), ranking(g.bebidas, (id) => votos.filter((v) => v.bebidas.includes(id)).map((v) => v.nombre)));
+      }
+
+      const com = $('comentarios');
+      com.replaceChildren();
+      const conComentario = votos.filter((v) => v.comentario);
+      if (!conComentario.length) com.append(el('li', { class: 'detalle' }, 'Sin comentarios todavía.'));
+      for (const v of conComentario) com.append(el('li', {}, el('b', {}, v.nombre + ': '), v.comentario));
+    }
+
+    function mostrarResultados(recienGuardado = false) {
+      form.hidden = true;
+      $('barra').hidden = true;
+      $('resultados').hidden = false;
+      $('res-titulo').textContent = recienGuardado ? '¡Listo, llegaste! Así van las bebidas' : 'Así van las bebidas';
+      const vote = yaVote();
+      $('cambiar').textContent = vote ? 'Cambiar mi voto' : 'Votar ahora';
+      $('cambiar').className = vote ? 'secundario' : '';
+      avanzar(vote ? 100 : 0);
+      textoFaltan(vote ? 0 : TOTAL);
+      pintar();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function cargar() {
+      votos = (await api('GET')).votos;
+    }
+
+    function llenarForm(v: Voto) {
+      form.querySelectorAll<HTMLInputElement>('input[name=bebidas]').forEach((i) => (i.checked = v.bebidas.includes(i.value)));
+      form.querySelectorAll<HTMLInputElement>('input[name=alcohol]').forEach((i) => (i.checked = Number(i.value) === v.alcohol));
+      $<HTMLTextAreaElement>('comentario').value = v.comentario || '';
+    }
+
+    $('nombre').addEventListener('change', () => {
+      const v = votos.find((x) => norm(x.nombre) === norm($<HTMLInputElement>('nombre').value));
+      if (v) llenarForm(v);
+    });
+
+    async function entrar() {
+      try {
+        await cargar();
+        localStorage.setItem(CLAVE_CODIGO, codigo);
+        $('acceso').hidden = true;
+        const yo = localStorage.getItem(CLAVE_NOMBRE);
+        const mio = yo ? votos.find((x) => norm(x.nombre) === norm(yo)) : undefined;
+        if (yo) $<HTMLInputElement>('nombre').value = yo;
+        if (mio) {
+          llenarForm(mio);
+          mostrarResultados();
+        } else {
+          mostrarPaso(1);
+        }
+      } catch (e: any) {
+        localStorage.removeItem(CLAVE_CODIGO);
+        $('acceso').hidden = false;
+        const err = $('acceso-error');
+        err.textContent = e.status === 401 ? 'Código incorrecto.' : 'No se pudo conectar. Probá de nuevo en un rato.';
+        err.hidden = false;
+      }
+    }
+
+    $('acceso').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      codigo = $<HTMLInputElement>('codigo').value.trim().toLowerCase();
+      entrar();
+    });
+
+    avanzar(0);
+    textoFaltan(TOTAL);
+    if (codigo) {
+      $('acceso').hidden = true;
+      entrar();
+    }
+  </script>
+</Base>

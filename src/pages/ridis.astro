@@ -1,5 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
+import Escena from '../components/ridis/Escena.astro';
+import '../styles/ridis.css';
 import { API, dias, fija, principales, desayunos, aptitudes, type Comida } from '../data/ridis';
 
 const grupos: { id: string; titulo: string; comidas: Comida[] }[] = [
@@ -13,42 +15,7 @@ const config = {
 };
 ---
 <Base title="Comidas en las sierras" description="Votación de comidas para el viaje." noindex sinNav>
-  <!-- El camino a la casa: se completa a medida que avanzás los pasos. -->
-  <div class="escena" aria-hidden="true">
-    <svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice">
-      <defs>
-        <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#8fc3f0" />
-          <stop offset="1" stop-color="#ffe8c2" />
-        </linearGradient>
-      </defs>
-      <rect width="400" height="200" fill="url(#cielo)" />
-      <circle cx="300" cy="52" r="20" fill="#ffd05e" />
-      <path d="M0 148 L50 96 L95 128 L150 72 L205 124 L255 84 L310 118 L360 80 L400 104 V200 H0Z" fill="#a3bcd6" />
-      <path d="M0 166 L60 124 L115 158 L175 116 L230 156 L290 126 L345 150 L400 132 V200 H0Z" fill="#7aa383" />
-      <path d="M0 200 V178 Q100 152 200 172 T400 160 V200Z" fill="#55855e" />
-      <g fill="#3f6b48">
-        <path d="M52 180 l8 -20 l8 20z" /><path d="M66 178 l6 -15 l6 15z" />
-        <path d="M200 182 l7 -18 l7 18z" /><path d="M300 170 l7 -18 l7 18z" />
-      </g>
-      <path id="camino" d="M20 189 C70 188 90 160 145 166 S225 186 262 160 S322 146 350 150" fill="none" stroke="#efe0c0" stroke-width="7" stroke-linecap="round" />
-      <path id="recorrido" d="M20 189 C70 188 90 160 145 166 S225 186 262 160 S322 146 350 150" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
-      <g class="casa">
-        <rect x="344" y="126" width="42" height="27" fill="#f7efe3" />
-        <path d="M338 128 L365 106 L392 128Z" fill="#b5523b" />
-        <rect x="377" y="108" width="6" height="12" fill="#8c3e2c" />
-        <rect x="351" y="135" width="10" height="18" fill="#7a5537" />
-        <rect id="ventana" x="369" y="133" width="11" height="9" fill="#9fb4c4" />
-        <g id="humo" fill="#ffffff">
-          <circle cx="380" cy="100" r="4" /><circle cx="384" cy="90" r="5" /><circle cx="379" cy="79" r="6" />
-        </g>
-      </g>
-      <g id="viajero">
-        <circle r="8" fill="#2f5bd3" stroke="#fff" stroke-width="3" />
-      </g>
-    </svg>
-    <p id="faltan" class="faltan"></p>
-  </div>
+  <Escena />
 
   <h1 class="titulo">Comidas en las sierras</h1>
 
@@ -132,7 +99,10 @@ const config = {
     <div id="ranking"></div>
     <h3>Comentarios</h3>
     <ul id="comentarios" class="comentarios"></ul>
-    <button type="button" id="cambiar" class="secundario">Cambiar mi voto</button>
+    <div class="acciones">
+      <a class="boton" href="/ridis/bebidas/">Ahora votá las bebidas →</a>
+      <button type="button" id="cambiar" class="secundario">Cambiar mi voto</button>
+    </div>
   </section>
 
   <nav id="barra" class="barra-pasos" hidden>
@@ -146,62 +116,18 @@ const config = {
 
   <script id="config" type="application/json" set:html={JSON.stringify(config)} />
   <script>
+    import { $, norm, el, crearApi, crearCamino, barra, ranking as armarRanking, CLAVE_CODIGO, CLAVE_NOMBRE } from '../scripts/ridis';
     type Voto = { nombre: string; dias: string[]; ninos: number; comidas: string[]; comentario: string };
     const cfg = JSON.parse(document.getElementById('config')!.textContent!);
-    const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
     const TOTAL = 5;
-    const CLAVE = 'ridis-codigo';
-    let codigo = localStorage.getItem(CLAVE) || '';
+    let codigo = localStorage.getItem(CLAVE_CODIGO) || '';
     let votos: Voto[] = [];
     let paso = 1;
 
-    const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
     const form = $<HTMLFormElement>('voto');
     const pasos = [...form.querySelectorAll<HTMLElement>('.paso')];
-
-    async function api(metodo: 'GET' | 'POST', body?: unknown) {
-      const r = await fetch(`${cfg.api}/votos`, {
-        method: metodo,
-        headers: { 'X-Codigo': codigo, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status });
-      return data;
-    }
-
-    function el(tag: string, props: Record<string, string> = {}, ...hijos: (Node | string)[]) {
-      const e = document.createElement(tag);
-      for (const [k, v] of Object.entries(props)) e.setAttribute(k, v);
-      e.append(...hijos); // los textos entran como texto, nunca como HTML
-      return e;
-    }
-
-    // --- El camino de arriba ---
-    const camino = document.getElementById('camino') as unknown as SVGPathElement;
-    const recorrido = document.getElementById('recorrido') as unknown as SVGPathElement;
-    const viajero = document.getElementById('viajero') as unknown as SVGGElement;
-    let actual = 0;
-    function avanzar(meta: number) {
-      const largo = camino.getTotalLength();
-      const desde = actual;
-      const t0 = performance.now();
-      const anim = (t: number) => {
-        const k = Math.min(1, (t - t0) / 700);
-        const v = desde + (meta - desde) * (1 - Math.pow(1 - k, 3));
-        const p = camino.getPointAtLength((v / 100) * largo);
-        viajero.setAttribute('transform', `translate(${p.x} ${p.y})`);
-        recorrido.setAttribute('stroke-dashoffset', String(100 - v));
-        if (k < 1) requestAnimationFrame(anim);
-        else actual = meta;
-      };
-      requestAnimationFrame(anim);
-      document.querySelector('.escena')!.classList.toggle('llegaste', meta >= 100);
-    }
-
-    function textoFaltan(n: number) {
-      $('faltan').textContent = n <= 0 ? '¡Llegaste a la casa!' : n === 1 ? 'Te falta 1 paso para llegar a la casa' : `Te faltan ${n} pasos para llegar a la casa`;
-    }
+    const api = crearApi(cfg.api, '/votos', () => codigo);
+    const { avanzar, textoFaltan } = crearCamino();
 
     // --- Pasos ---
     function mostrarPaso(n: number) {
@@ -265,7 +191,7 @@ const config = {
     $('ver').addEventListener('click', () => mostrarResultados());
 
     function yaVote() {
-      const yo = localStorage.getItem('ridis-nombre');
+      const yo = localStorage.getItem(CLAVE_NOMBRE);
       return !!yo && votos.some((x) => norm(x.nombre) === norm(yo));
     }
 
@@ -283,7 +209,7 @@ const config = {
           comidas: marcados('comidas'),
           comentario: $<HTMLTextAreaElement>('comentario').value,
         });
-        localStorage.setItem('ridis-nombre', nombre);
+        localStorage.setItem(CLAVE_NOMBRE, nombre);
         estado.textContent = '';
         await cargar();
         mostrarResultados(true);
@@ -295,15 +221,6 @@ const config = {
     }
 
     // --- Resultados ---
-    function barra(etiqueta: string, n: number, max: number, detalle: string) {
-      const pct = max ? Math.round((n / max) * 100) : 0;
-      return el('li', {},
-        el('div', { class: 'barra-fila' }, el('span', {}, etiqueta), el('b', {}, String(n))),
-        el('div', { class: 'barra' }, el('span', { style: `width:${pct}%` })),
-        el('div', { class: 'detalle' }, detalle),
-      );
-    }
-
     function pintar() {
       const adultos = votos.length;
       const ninos = votos.reduce((s, v) => s + (v.ninos || 0), 0);
@@ -324,16 +241,7 @@ const config = {
       const ranking = $('ranking');
       ranking.replaceChildren();
       for (const g of cfg.grupos) {
-        const filas = g.comidas
-          .map((c: any) => ({ ...c, quienes: votos.filter((v) => v.comidas.includes(c.id)).map((v) => v.nombre) }))
-          .sort((a: any, b: any) => b.quienes.length - a.quienes.length);
-        const max = Math.max(1, ...filas.map((f: any) => f.quienes.length));
-        const ul = el('ul', { class: 'barras' });
-        filas.forEach((f: any, i: number) => {
-          const li = barra(f.nombre, f.quienes.length, max, f.quienes.join(', ') || 'Sin votos');
-          if (i < 3 && f.quienes.length) li.classList.add('top');
-          ul.append(li);
-        });
+        const ul = armarRanking(g.comidas, (id) => votos.filter((v) => v.comidas.includes(id)).map((v) => v.nombre));
         ranking.append(el('h3', {}, g.titulo), ul);
       }
 
@@ -378,9 +286,9 @@ const config = {
     async function entrar() {
       try {
         await cargar();
-        localStorage.setItem(CLAVE, codigo);
+        localStorage.setItem(CLAVE_CODIGO, codigo);
         $('acceso').hidden = true;
-        const yo = localStorage.getItem('ridis-nombre');
+        const yo = localStorage.getItem(CLAVE_NOMBRE);
         const mio = yo ? votos.find((x) => norm(x.nombre) === norm(yo)) : undefined;
         if (yo) $<HTMLInputElement>('nombre').value = yo;
         if (mio) {
@@ -390,7 +298,7 @@ const config = {
           mostrarPaso(1);
         }
       } catch (e: any) {
-        localStorage.removeItem(CLAVE);
+        localStorage.removeItem(CLAVE_CODIGO);
         $('acceso').hidden = false;
         const err = $('acceso-error');
         err.textContent = e.status === 401 ? 'Código incorrecto.' : 'No se pudo conectar. Probá de nuevo en un rato.';
@@ -412,90 +320,4 @@ const config = {
     }
   </script>
 
-  <!-- Global: el JS crea las barras y los avisos, y los estilos con scope de Astro no les llegan. Solo se carga en esta página. -->
-  <style is:global>
-    .site-nav { margin-bottom: 16px; }
-    .escena { position: relative; margin: 0 -20px 20px; height: 200px; overflow: hidden; border-radius: 0 0 18px 18px; }
-    @media (min-width: 600px) { .escena { height: 250px; border-radius: 18px; margin: 0 0 24px; } }
-    .escena svg { width: 100%; height: 100%; display: block; }
-    .escena #humo { opacity: 0; transition: opacity 0.6s; }
-    .escena #ventana { transition: fill 0.6s; }
-    .escena.llegaste #humo { opacity: 0.85; animation: humo 2.4s ease-in-out infinite; }
-    .escena.llegaste #ventana { fill: #ffd36b; }
-    @keyframes humo { 50% { transform: translateY(-4px); } }
-    .faltan {
-      position: absolute; left: 12px; top: 10px; margin: 0; padding: 4px 10px; border-radius: 999px;
-      background: rgba(255, 255, 255, 0.85); color: #1d1d1f; font-size: 0.85rem; font-weight: 600;
-    }
-    .titulo { font-size: 1.6rem; margin: 0 0 4px; }
-    .bajada { color: var(--muted); margin: 0 0 8px; }
-    .paso h2 { font-size: 1.35rem; margin: 8px 0 4px; text-transform: none; letter-spacing: 0; color: var(--fg); }
-    .paso { padding-bottom: 110px; }
-    #acceso.paso { padding-bottom: 0; }
-    label { display: block; font-weight: 600; margin: 18px 0 6px; }
-    .ayuda { color: var(--muted); font-size: 0.92rem; margin: 6px 0 12px; }
-    .detalle { color: var(--muted); font-size: 0.88rem; }
-    input:not([type=checkbox]):not([type=radio]), textarea {
-      width: 100%; box-sizing: border-box; font: inherit; font-size: 1.05rem; color: var(--fg); background: var(--surface);
-      border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px;
-    }
-    .fila { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-    .fila input { flex: 1; min-width: 160px; }
-    button {
-      font: inherit; font-weight: 650; color: #fff; background: var(--accent); border: 0; border-radius: 10px;
-      padding: 11px 20px; cursor: pointer;
-    }
-    @media (prefers-color-scheme: dark) { button { color: #141416; } }
-    button.secundario { background: transparent; color: var(--fg); border: 1px solid var(--line); }
-    button:disabled { opacity: 0.6; cursor: wait; }
-    .error { color: #c0392b; margin: 10px 0 0; font-weight: 600; }
-
-    .segmentos { display: flex; gap: 8px; }
-    .segmento { margin: 0; }
-    .segmento input { position: absolute; opacity: 0; pointer-events: none; }
-    .segmento span {
-      display: grid; place-items: center; width: 52px; height: 46px; border-radius: 10px; border: 1px solid var(--line);
-      background: var(--surface); font-weight: 650; cursor: pointer;
-    }
-    .segmento input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .segmento input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-    .opciones { display: grid; gap: 10px; }
-    .opcion {
-      display: flex; gap: 12px; align-items: flex-start; margin: 0; padding: 14px; font-weight: 400; cursor: pointer;
-      border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); transition: border-color 0.15s, background 0.15s;
-    }
-    .opcion input { margin-top: 3px; width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
-    .opcion:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
-    .fija { border: 1px dashed var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; font-size: 0.92rem; color: var(--muted); }
-    .fija b { color: var(--fg); }
-
-    .badge { display: inline-block; font-size: 0.72rem; font-weight: 650; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; vertical-align: 2px; white-space: nowrap; }
-    .badge.apta { color: var(--green); }
-    .badge.adaptable { color: var(--accent); }
-    .badge.confirmar { color: var(--amber); }
-
-    .repaso { margin-top: 18px; border-top: 1px solid var(--line); }
-    .repaso p { margin: 6px 0; }
-
-    .barra-pasos {
-      position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--surface);
-      border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.06);
-    }
-    .progreso { height: 5px; background: var(--line); }
-    .progreso span { display: block; height: 100%; width: 0; background: var(--green); transition: width 0.5s ease; }
-    .botones { max-width: 680px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); }
-    .paso-txt { color: var(--muted); font-size: 0.9rem; }
-
-    #resultados h3 { margin: 26px 0 12px; font-size: 1.05rem; }
-    #cambiar { margin-top: 24px; }
-    .encabezado-paso { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-    button.link { background: none; color: var(--accent); padding: 4px 0; font-weight: 600; font-size: 0.95rem; }
-    .barras li { margin: 0 0 12px; }
-    .barra-fila { display: flex; justify-content: space-between; gap: 12px; }
-    .barra { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 4px 0 2px; }
-    .barra span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
-    .barras li.top .barra span { background: var(--green); }
-    .comentarios li { padding: 6px 0; border-top: 1px solid var(--line); }
-  </style>
 </Base>

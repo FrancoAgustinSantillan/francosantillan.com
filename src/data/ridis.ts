@@ -57,3 +57,43 @@ export const aptitudes: Record<Aptitud, { etiqueta: string; clase: string }> = {
   adaptable: { etiqueta: 'Se adapta', clase: 'adaptable' },
   confirmar: { etiqueta: 'A confirmar', clase: 'confirmar' },
 };
+
+// --- Bebidas (/ridis/bebidas) ---
+export interface Bebida {
+  id: string;
+  nombre: string;
+  detalle: string;
+}
+
+export const niveles = ['No tomo', 'Poquito', 'Normal', 'Bastante'] as const;
+
+export const conAlcohol: Bebida[] = [
+  { id: 'fernet', nombre: 'Fernet con coca', detalle: 'El clásico de las sierras.' },
+  { id: 'cerveza', nombre: 'Cerveza', detalle: 'Bien fría, en lata o en botella.' },
+  { id: 'vino-tinto', nombre: 'Vino tinto', detalle: 'Malbec para el asado y las cenas.' },
+  { id: 'vino-blanco', nombre: 'Vino blanco o rosado', detalle: 'Frío, para el calor de la tarde.' },
+  { id: 'espumante', nombre: 'Espumante o sidra', detalle: 'Para el brindis de las 12 del 31.' },
+  { id: 'gin', nombre: 'Gin tonic', detalle: 'Con pepino o pomelo.' },
+  { id: 'aperol', nombre: 'Aperol spritz', detalle: 'Con espumante y soda.' },
+  { id: 'campari', nombre: 'Campari con naranja', detalle: 'O con pomelo.' },
+  { id: 'vermut', nombre: 'Vermut con soda', detalle: 'Para la previa del almuerzo.' },
+  { id: 'clerico', nombre: 'Clericó o sangría', detalle: 'Una jarra grande con fruta picada.' },
+  { id: 'caipi', nombre: 'Caipirinha o caipiroska', detalle: 'Con lima o frutos rojos.' },
+];
+
+export const sinAlcohol: Bebida[] = [
+  { id: 'gaseosas', nombre: 'Gaseosas', detalle: 'Coca, Sprite y alguna light o zero.' },
+  { id: 'agua', nombre: 'Agua con y sin gas', detalle: 'Mucha, que hace calor.' },
+  { id: 'limonada', nombre: 'Limonada casera', detalle: 'Con menta y jengibre.' },
+  { id: 'jugos', nombre: 'Jugos', detalle: 'De naranja exprimido o en caja.' },
+  { id: 'saborizada', nombre: 'Agua saborizada', detalle: 'Pomelo, limón o manzana.' },
+  { id: 'cerveza-sin', nombre: 'Cerveza sin alcohol', detalle: 'Para quien maneja o no toma.' },
+  { id: 'terere', nombre: 'Tereré', detalle: 'Con jugo o con hielo y yuyos.' },
+];
+
+export const infusiones: Bebida[] = [
+  { id: 'mate', nombre: 'Mate', detalle: 'A la mañana y a la tarde.' },
+  { id: 'cafe', nombre: 'Café', detalle: 'De filtro o de cápsula.' },
+  { id: 'te', nombre: 'Té', detalle: 'Común o de hierbas.' },
+  { id: 'chocolatada', nombre: 'Leche y chocolatada', detalle: 'Para los chicos (y los grandes).' },
+];
