@@ -78,7 +78,7 @@ export const conAlcohol: Bebida[] = [
   { id: 'campari', nombre: 'Campari con naranja', detalle: 'O con pomelo.' },
   { id: 'vermut', nombre: 'Vermut con soda', detalle: 'Para la previa del almuerzo.' },
   { id: 'clerico', nombre: 'Clericó o sangría', detalle: 'Una jarra grande con fruta picada.' },
-  { id: 'caipi', nombre: 'Caipirinha o caipiroska', detalle: 'Con lima o frutos rojos.' },
+  { id: 'vodka', nombre: 'Vodka', detalle: 'Con jugo, con Sprite o con Red Bull.' },
 ];
 
 export const sinAlcohol: Bebida[] = [
@@ -87,6 +87,7 @@ export const sinAlcohol: Bebida[] = [
   { id: 'limonada', nombre: 'Limonada casera', detalle: 'Con menta y jengibre.' },
   { id: 'jugos', nombre: 'Jugos', detalle: 'De naranja exprimido o en caja.' },
   { id: 'saborizada', nombre: 'Agua saborizada', detalle: 'Pomelo, limón o manzana.' },
+  { id: 'redbull', nombre: 'Red Bull', detalle: 'Solo o para mezclar con vodka.' },
   { id: 'cerveza-sin', nombre: 'Cerveza sin alcohol', detalle: 'Para quien maneja o no toma.' },
   { id: 'terere', nombre: 'Tereré', detalle: 'Con jugo o con hielo y yuyos.' },
 ];
