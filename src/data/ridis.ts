@@ -98,3 +98,19 @@ export const infusiones: Bebida[] = [
   { id: 'te', nombre: 'Té', detalle: 'Común o de hierbas.' },
   { id: 'chocolatada', nombre: 'Leche y chocolatada', detalle: 'Para los chicos (y los grandes).' },
 ];
+
+// Lugares de compra. Los ítems de cada uno viven en la base (D1), no acá.
+export interface Lugar {
+  id: string;
+  nombre: string;
+  detalle: string;
+}
+
+export const lugares: Lugar[] = [
+  { id: 'carniceria', nombre: 'Carnicería', detalle: 'Carne para asado, hamburguesas, bondiola, milanesas y fajitas.' },
+  { id: 'verduleria', nombre: 'Verdulería', detalle: 'Verduras y frutas.' },
+  { id: 'panaderia', nombre: 'Panadería', detalle: 'Panes, facturas, pan dulce y budín.' },
+  { id: 'distribuidora', nombre: 'Distribuidora', detalle: 'Fiambres, quesos, lácteos y huevos.' },
+  { id: 'bebidas', nombre: 'Tienda de bebidas', detalle: 'Con y sin alcohol, y el hielo.' },
+  { id: 'super', nombre: 'Súper', detalle: 'Congelados, despensa, snacks y limpieza.' },
+];

@@ -3,12 +3,73 @@
 // POST /votos    -> guarda o actualiza el voto de una persona, por nombre
 // GET  /bebidas  -> todos los votos de bebidas
 // POST /bebidas  -> igual que /votos, para bebidas
+// GET  /compras         -> la lista de compras y lo gastado
+// POST /compras/tachar  -> marca o desmarca un ítem {id, hecho, nombre}
+// POST /compras/gasto   -> suma un gasto {lugar, nombre, monto, nota}
+// POST /compras/borrar  -> borra un gasto {id}
 // El código se guarda como secret del Worker (CODIGO), no en el repo.
 
 const ORIGENES = ['https://francosantillan.com', 'http://localhost:4321'];
 const DIAS = ['mie30', 'jue31', 'vie1', 'sab2', 'dom3'];
 const ID_RE = /^[a-z0-9-]{1,40}$/;
 const MAX_PERSONAS = 40;
+const LUGARES = ['carniceria', 'panaderia', 'verduleria', 'distribuidora', 'bebidas', 'super'];
+const MAX_GASTOS = 300;
+const MAX_MONTO = 50_000_000;
+
+async function leerJson(req) {
+  const texto = await req.text();
+  if (texto.length > 5000) return 'demasiados datos';
+  try {
+    const body = JSON.parse(texto);
+    return body && typeof body === 'object' ? body : 'datos inválidos';
+  } catch {
+    return 'JSON inválido';
+  }
+}
+
+async function compras(req, env, ruta, origin) {
+  if (ruta === '/compras' && req.method === 'GET') {
+    const [items, gastos] = await env.DB.batch([
+      env.DB.prepare('SELECT id, lugar, grupo, nombre, cantidad, sabado, hecho, quien FROM compras ORDER BY lugar, orden'),
+      env.DB.prepare('SELECT id, lugar, nombre, monto, nota, creado FROM gastos ORDER BY id'),
+    ]);
+    return json({ items: items.results, gastos: gastos.results }, 200, origin);
+  }
+  if (req.method !== 'POST') return json({ error: 'método no permitido' }, 405, origin);
+  const body = await leerJson(req);
+  if (typeof body === 'string') return json({ error: body }, 400, origin);
+  const ahora = new Date().toISOString();
+
+  if (ruta === '/compras/tachar') {
+    if (typeof body.id !== 'string' || !ID_RE.test(body.id) || typeof body.hecho !== 'boolean') return json({ error: 'datos inválidos' }, 400, origin);
+    const quien = body.hecho ? limpiar(body.nombre, 40) : '';
+    const r = await env.DB.prepare('UPDATE compras SET hecho = ?1, quien = ?2, actualizado = ?3 WHERE id = ?4')
+      .bind(body.hecho ? 1 : 0, quien, ahora, body.id).run();
+    if (!r.meta.changes) return json({ error: 'ítem inexistente' }, 404, origin);
+    return json({ ok: true }, 200, origin);
+  }
+
+  if (ruta === '/compras/gasto') {
+    const nombre = limpiar(body.nombre, 40);
+    const monto = Number(body.monto);
+    if (!LUGARES.includes(body.lugar)) return json({ error: 'lugar inválido' }, 400, origin);
+    if (!nombre) return json({ error: 'falta el nombre' }, 400, origin);
+    if (!Number.isInteger(monto) || monto <= 0 || monto > MAX_MONTO) return json({ error: 'monto inválido' }, 400, origin);
+    const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM gastos').first();
+    if (n >= MAX_GASTOS) return json({ error: 'ya hay demasiados gastos cargados' }, 409, origin);
+    await env.DB.prepare('INSERT INTO gastos (lugar, nombre, monto, nota, creado) VALUES (?1, ?2, ?3, ?4, ?5)')
+      .bind(body.lugar, nombre, monto, limpiar(body.nota, 80), ahora).run();
+    return json({ ok: true }, 200, origin);
+  }
+
+  if (ruta === '/compras/borrar') {
+    if (!Number.isInteger(body.id)) return json({ error: 'datos inválidos' }, 400, origin);
+    await env.DB.prepare('DELETE FROM gastos WHERE id = ?1').bind(body.id).run();
+    return json({ ok: true }, 200, origin);
+  }
+  return json({ error: 'no encontrado' }, 404, origin);
+}
 
 function cors(origin) {
   const h = { Vary: 'Origin' };
@@ -88,10 +149,13 @@ export default {
 
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
     const t = TABLAS[url.pathname];
-    if (!t) return json({ error: 'no encontrado' }, 404, origin);
+    const esCompras = url.pathname === '/compras' || url.pathname.startsWith('/compras/');
+    if (!t && !esCompras) return json({ error: 'no encontrado' }, 404, origin);
 
     const codigo = (req.headers.get('X-Codigo') || '').trim().toLowerCase();
     if (!env.CODIGO || codigo !== env.CODIGO) return json({ error: 'código incorrecto' }, 401, origin);
+
+    if (esCompras) return compras(req, env, url.pathname, origin);
 
     // Los nombres de tabla y columnas salen de TABLAS, nunca del pedido.
     if (req.method === 'GET') {

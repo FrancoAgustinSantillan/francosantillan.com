@@ -1,0 +1,38 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Escena from '../../../components/ridis/Escena.astro';
+import '../../../styles/ridis.css';
+import { API, lugares } from '../../../data/ridis';
+
+const config = { api: API, lugar: null, lugares };
+---
+<Base title="Compras para las sierras" description="Lista de compras del viaje." noindex sinNav>
+  <Escena />
+
+  <h1 class="titulo">Compras para las sierras</h1>
+  <p class="bajada">Elegí adónde vas. Lo que tachás se ve en el teléfono de todos.</p>
+
+  <form id="acceso" class="paso" autocomplete="off">
+    <label for="codigo">Código para entrar</label>
+    <div class="fila">
+      <input id="codigo" name="codigo" type="password" required autocapitalize="none" />
+      <button type="submit">Entrar</button>
+    </div>
+    <p id="acceso-error" class="error" hidden></p>
+  </form>
+
+  <div id="app" hidden>
+    <ul id="lugares" class="barras lugares"></ul>
+
+    <h2 class="subtitulo">Lo gastado</h2>
+    <p class="total-general">Total: <b id="total">$ 0</b></p>
+    <p id="sin-gastos" class="ayuda">Todavía nadie cargó gastos. Se cargan desde la página de cada lugar.</p>
+    <ul id="por-persona" class="gastos-lista"></ul>
+  </div>
+
+  <script type="application/json" id="config" set:html={JSON.stringify(config)} />
+  <script>
+    import { iniciar } from '../../../scripts/compras';
+    iniciar(JSON.parse(document.getElementById('config')!.textContent!));
+  </script>
+</Base>

@@ -1,0 +1,71 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Escena from '../../../components/ridis/Escena.astro';
+import '../../../styles/ridis.css';
+import { API, lugares, type Lugar } from '../../../data/ridis';
+
+export function getStaticPaths() {
+  return lugares.map((lugar) => ({ params: { lugar: lugar.id }, props: { lugar } }));
+}
+
+const { lugar } = Astro.props as { lugar: Lugar };
+const config = { api: API, lugar: lugar.id, lugares };
+const otros = lugares.filter((l) => l.id !== lugar.id);
+---
+<Base title={`${lugar.nombre}: compras para las sierras`} description="Lista de compras del viaje." noindex sinNav>
+  <Escena />
+
+  <h1 class="titulo">{lugar.nombre}</h1>
+  <p class="bajada" id="estado">{lugar.detalle}</p>
+
+  <form id="acceso" class="paso" autocomplete="off">
+    <label for="codigo">Código para entrar</label>
+    <div class="fila">
+      <input id="codigo" name="codigo" type="password" required autocapitalize="none" />
+      <button type="submit">Entrar</button>
+    </div>
+    <p id="acceso-error" class="error" hidden></p>
+  </form>
+
+  <div id="app" hidden>
+    <p class="ayuda">Tocá cada cosa cuando la tengas en el changuito. Lo tachado se ve en el teléfono de todos.</p>
+    <div id="lista"></div>
+
+    <section class="cargar-gasto">
+      <h2 class="subtitulo">¿Cuánto gastaste acá?</h2>
+      <p class="ayuda">Si pagaste en varias veces, o pagaron distintas personas, cargá cada ticket por separado.</p>
+      <form id="gasto" autocomplete="off" novalidate>
+        <div class="campos-gasto">
+          <div>
+            <label for="g-nombre">Quién pagó</label>
+            <input id="g-nombre" maxlength="40" autocomplete="given-name" />
+          </div>
+          <div>
+            <label for="g-monto">Monto en pesos</label>
+            <input id="g-monto" inputmode="decimal" placeholder="45.000" />
+          </div>
+        </div>
+        <label for="g-nota">Nota (opcional)</label>
+        <input id="g-nota" maxlength="80" placeholder="Ej.: segundo ticket, o lo que faltó" />
+        <div class="acciones"><button type="submit">Sumar gasto</button></div>
+        <p id="gasto-error" class="error" hidden></p>
+      </form>
+      <ul id="gastos-lista" class="gastos-lista"></ul>
+      <p id="gastos-total" class="total-general"></p>
+    </section>
+
+    <h2 class="subtitulo">Otros lugares</h2>
+    <p class="otros">
+      <a href="/ridis/compras/">Resumen de todo</a>
+      {otros.map((l) => <a href={`/ridis/compras/${l.id}/`}>{l.nombre}</a>)}
+    </p>
+  </div>
+
+  <p id="aviso" class="aviso" role="status" hidden></p>
+
+  <script type="application/json" id="config" set:html={JSON.stringify(config)} />
+  <script>
+    import { iniciar } from '../../../scripts/compras';
+    iniciar(JSON.parse(document.getElementById('config')!.textContent!));
+  </script>
+</Base>

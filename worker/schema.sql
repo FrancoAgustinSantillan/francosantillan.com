@@ -16,3 +16,26 @@ CREATE TABLE IF NOT EXISTS bebidas (
   comentario TEXT NOT NULL DEFAULT '',
   actualizado TEXT NOT NULL
 );
+
+-- Lista de compras: los ítems se cargan aparte (no están en el repo).
+CREATE TABLE IF NOT EXISTS compras (
+  id TEXT PRIMARY KEY,
+  lugar TEXT NOT NULL,
+  grupo TEXT NOT NULL DEFAULT '',
+  nombre TEXT NOT NULL,
+  cantidad TEXT NOT NULL DEFAULT '',
+  sabado INTEGER NOT NULL DEFAULT 0,
+  orden INTEGER NOT NULL,
+  hecho INTEGER NOT NULL DEFAULT 0,
+  quien TEXT NOT NULL DEFAULT '',
+  actualizado TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS gastos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lugar TEXT NOT NULL,
+  nombre TEXT NOT NULL,
+  monto INTEGER NOT NULL,
+  nota TEXT NOT NULL DEFAULT '',
+  creado TEXT NOT NULL
+);
