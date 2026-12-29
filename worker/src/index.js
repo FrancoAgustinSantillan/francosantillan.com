@@ -10,7 +10,7 @@
 // POST /compras/editar  -> cambia nombre o cantidad de un ítem (solo EDITORES)
 // POST /compras/agregar -> agrega un ítem (solo EDITORES)
 // POST /compras/quitar  -> oculta un ítem (solo EDITORES); queda en la base por si hay que volverlo
-// POST /compras/persona -> quién entra en cada parte de la división {persona, comida, alcohol} (solo EDITORES)
+// POST /compras/persona -> quién entra en cada parte de la división y qué días está {persona, comida, alcohol, dias} (solo EDITORES)
 // El código se guarda como secret del Worker (CODIGO), no en el repo.
 
 const ORIGENES = ['https://francosantillan.com', 'http://localhost:4321'];
@@ -46,10 +46,11 @@ async function compras(req, env, ruta, origin, url) {
     const [items, gastos, personas] = await env.DB.batch([
       env.DB.prepare('SELECT id, lugar, grupo, nombre, cantidad, detalle, sabado, hecho, quien FROM compras WHERE borrado = 0 ORDER BY lugar, orden'),
       env.DB.prepare('SELECT id, lugar, nombre, monto, nota, tipo, creado FROM gastos ORDER BY id'),
-      env.DB.prepare('SELECT nombre, comida, alcohol FROM personas ORDER BY orden, nombre'),
+      env.DB.prepare('SELECT nombre, comida, alcohol, dias FROM personas ORDER BY orden, nombre'),
     ]);
     const editor = esEditor(env, limpiar(url.searchParams.get('yo'), 40));
-    return json({ items: items.results, gastos: gastos.results, personas: personas.results, editor }, 200, origin);
+    const lista = personas.results.map((p) => ({ ...p, dias: JSON.parse(p.dias) }));
+    return json({ items: items.results, gastos: gastos.results, personas: lista, editor }, 200, origin);
   }
   if (req.method !== 'POST') return json({ error: 'método no permitido' }, 405, origin);
   const body = await leerJson(req);
@@ -90,15 +91,18 @@ async function compras(req, env, ruta, origin, url) {
     if (ruta === '/compras/persona') {
       const persona = limpiar(body.persona, 40);
       if (!persona || typeof body.comida !== 'boolean' || typeof body.alcohol !== 'boolean') return json({ error: 'datos inválidos' }, 400, origin);
+      const dias = body.dias ?? DIAS;
+      if (!Array.isArray(dias) || !dias.every((d) => DIAS.includes(d))) return json({ error: 'días inválidos' }, 400, origin);
+      const diasJson = JSON.stringify(DIAS.filter((d) => dias.includes(d)));
       const existe = await env.DB.prepare('SELECT 1 FROM personas WHERE clave = ?1').bind(clave(persona)).first();
       if (!existe) {
         const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM personas').first();
         if (n >= MAX_PERSONAS_DIVISION) return json({ error: 'ya hay demasiadas personas' }, 409, origin);
       }
       await env.DB.prepare(
-        `INSERT INTO personas (clave, nombre, comida, alcohol, orden) VALUES (?1, ?2, ?3, ?4, 99)
-         ON CONFLICT(clave) DO UPDATE SET comida = ?3, alcohol = ?4`,
-      ).bind(clave(persona), persona, body.comida ? 1 : 0, body.alcohol ? 1 : 0).run();
+        `INSERT INTO personas (clave, nombre, comida, alcohol, dias, orden) VALUES (?1, ?2, ?3, ?4, ?5, 99)
+         ON CONFLICT(clave) DO UPDATE SET comida = ?3, alcohol = ?4, dias = ?5`,
+      ).bind(clave(persona), persona, body.comida ? 1 : 0, body.alcohol ? 1 : 0, diasJson).run();
       return json({ ok: true }, 200, origin);
     }
 
@@ -118,7 +122,9 @@ async function compras(req, env, ruta, origin, url) {
     const r = ruta === '/compras/quitar'
       ? await env.DB.prepare('UPDATE compras SET borrado = 1, editor = ?1, actualizado = ?2 WHERE id = ?3').bind(editor, ahora, body.id).run()
       : item
-        ? await env.DB.prepare('UPDATE compras SET nombre = ?1, cantidad = ?2, detalle = ?3, editor = ?4, actualizado = ?5 WHERE id = ?6').bind(item, cantidad, detalle, editor, ahora, body.id).run()
+        // Una página vieja no manda detalle: entonces se deja el que estaba.
+        ? await env.DB.prepare('UPDATE compras SET nombre = ?1, cantidad = ?2, detalle = COALESCE(?3, detalle), editor = ?4, actualizado = ?5 WHERE id = ?6')
+          .bind(item, cantidad, body.detalle === undefined ? null : detalle, editor, ahora, body.id).run()
         : null;
     if (!r) return json({ error: 'falta qué comprar' }, 400, origin);
     if (!r.meta.changes) return json({ error: 'ítem inexistente' }, 404, origin);

@@ -4,7 +4,16 @@ import { $, el, norm, crearApi, crearCamino, CLAVE_CODIGO, CLAVE_NOMBRE } from '
 type Item = { id: string; lugar: string; grupo: string; nombre: string; cantidad: string; detalle: string; sabado: number; hecho: number; quien: string };
 type Tipo = 'comida' | 'alcohol';
 type Gasto = { id: number; lugar: string; nombre: string; monto: number; nota: string; tipo: Tipo; creado: string };
-type Persona = { nombre: string; comida: number; alcohol: number };
+type Persona = { nombre: string; comida: number; alcohol: number; dias: string[] };
+// Cada día pesa por las comidas que se hacen juntos: el miércoles solo la cena, el domingo solo el desayuno.
+const DIAS = [
+  { id: 'mie30', corto: 'Mié', comidas: 1 },
+  { id: 'jue31', corto: 'Jue', comidas: 3 },
+  { id: 'vie1', corto: 'Vie', comidas: 3 },
+  { id: 'sab2', corto: 'Sáb', comidas: 3 },
+  { id: 'dom3', corto: 'Dom', comidas: 1 },
+];
+const peso = (p: Persona) => DIAS.filter((d) => p.dias.includes(d.id)).reduce((t, d) => t + d.comidas, 0);
 const TIPOS: Record<Tipo, string> = { comida: 'Comida y todo lo demás', alcohol: 'Alcohol' };
 type Lugar = { id: string; nombre: string; detalle: string };
 type Config = { api: string; lugar: string | null; lugares: Lugar[] };
@@ -327,16 +336,18 @@ export function iniciar(cfg: Config) {
   // ---------- División: cada gasto se reparte entre los que entran en su tipo ----------
 
   function dividir() {
-    const filas = new Map<string, { nombre: string; puso: number; toca: number; enDivision: boolean }>();
-    for (const p of personas) filas.set(norm(p.nombre), { nombre: p.nombre, puso: 0, toca: 0, enDivision: true });
+    const filas = new Map<string, { nombre: string; puso: number; toca: number; enDivision: boolean; comidas: number }>();
+    for (const p of personas) filas.set(norm(p.nombre), { nombre: p.nombre, puso: 0, toca: 0, enDivision: true, comidas: peso(p) });
     const sinNadie: Tipo[] = [];
     for (const g of gastos) {
       const k = norm(g.nombre);
-      if (!filas.has(k)) filas.set(k, { nombre: g.nombre, puso: 0, toca: 0, enDivision: false });
+      if (!filas.has(k)) filas.set(k, { nombre: g.nombre, puso: 0, toca: 0, enDivision: false, comidas: 0 });
       filas.get(k)!.puso += g.monto;
-      const entran = personas.filter((p) => p[g.tipo]);
-      if (!entran.length) { if (!sinNadie.includes(g.tipo)) sinNadie.push(g.tipo); continue; }
-      for (const p of entran) filas.get(norm(p.nombre))!.toca += g.monto / entran.length;
+      // Cada uno paga según cuántas comidas está.
+      const entran = personas.filter((p) => p[g.tipo] && peso(p) > 0);
+      const total = entran.reduce((t, p) => t + peso(p), 0);
+      if (!total) { if (!sinNadie.includes(g.tipo)) sinNadie.push(g.tipo); continue; }
+      for (const p of entran) filas.get(norm(p.nombre))!.toca += (g.monto * peso(p)) / total;
     }
     // Quién le pasa a quién: los que deben le pagan a los que pusieron de más, de mayor a menor.
     const saldos = [...filas.values()].map((f) => ({ nombre: f.nombre, saldo: Math.round(f.puso - f.toca) }));
@@ -364,7 +375,7 @@ export function iniciar(cfg: Config) {
       const saldo = Math.round(f.puso - f.toca);
       tabla.append(el('li', {},
         el('span', {}, el('b', {}, f.nombre), f.enDivision ? '' : ' · no está en la división'),
-        el('span', { class: 'detalle' }, `puso ${plata(f.puso)} · le toca ${plata(Math.round(f.toca))}`),
+        el('span', { class: 'detalle' }, `puso ${plata(f.puso)} · le toca ${plata(Math.round(f.toca))}${f.enDivision ? ` · ${f.comidas} comidas` : ''}`),
         el('span', { class: `monto ${saldo > 0 ? 'a-favor' : saldo < 0 ? 'en-contra' : ''}` }, saldo > 0 ? `+${plata(saldo)}` : plata(saldo)),
       ));
     }
@@ -387,20 +398,29 @@ export function iniciar(cfg: Config) {
         const caja = el('input', { type: 'checkbox' }) as HTMLInputElement;
         caja.checked = !!p[t];
         caja.disabled = !puedeEditar;
-        caja.addEventListener('change', () => guardarPersona(p.nombre, t === 'comida' ? caja.checked : !!p.comida, t === 'alcohol' ? caja.checked : !!p.alcohol));
+        caja.addEventListener('change', () => guardarPersona({ ...p, [t]: caja.checked ? 1 : 0 }));
         fila.append(el('label', { class: 'check' }, caja, t === 'comida' ? 'Comida y demás' : 'Alcohol'));
       }
+      const dias = el('div', { class: 'dias' });
+      for (const d of DIAS) {
+        const caja = el('input', { type: 'checkbox' }) as HTMLInputElement;
+        caja.checked = p.dias.includes(d.id);
+        caja.disabled = !puedeEditar;
+        caja.addEventListener('change', () => guardarPersona({ ...p, dias: caja.checked ? [...p.dias, d.id] : p.dias.filter((x) => x !== d.id) }));
+        dias.append(el('label', { class: 'check dia' }, caja, d.corto));
+      }
+      fila.append(dias);
       ul.append(fila);
     }
     $('personas-ayuda').textContent = puedeEditar
-      ? 'Destildá a quien no entra en una parte. Para sumar a alguien, poné su nombre abajo.'
+      ? 'Destildá a quien no entra en una parte o no está algún día. Para sumar a alguien, poné su nombre abajo.'
       : 'Solo quien edita la lista puede cambiar esto.';
     $('agregar-persona').hidden = !puedeEditar;
   }
 
-  async function guardarPersona(persona: string, comida: boolean, alcohol: boolean) {
+  async function guardarPersona(p: Persona) {
     try {
-      await apiRuta('/compras/persona', { nombre: yo(), persona, comida, alcohol });
+      await apiRuta('/compras/persona', { nombre: yo(), persona: p.nombre, comida: !!p.comida, alcohol: !!p.alcohol, dias: p.dias });
       await cargar();
       pintarResumen();
     } catch (e: any) {
@@ -417,7 +437,7 @@ export function iniciar(cfg: Config) {
       if (!v) return;
       input.value = '';
       input.blur();
-      await guardarPersona(v, true, true);
+      await guardarPersona({ nombre: v, comida: 1, alcohol: 1, dias: DIAS.map((d) => d.id) });
     });
   }
 

@@ -55,5 +55,7 @@ CREATE TABLE IF NOT EXISTS personas (
   nombre TEXT NOT NULL,
   comida INTEGER NOT NULL DEFAULT 1,
   alcohol INTEGER NOT NULL DEFAULT 1,
+  dias TEXT NOT NULL DEFAULT '["mie30","jue31","vie1","sab2","dom3"]', -- días que está, en JSON
   orden INTEGER NOT NULL DEFAULT 99
 );
+-- ALTER TABLE personas ADD COLUMN dias TEXT NOT NULL DEFAULT '["mie30","jue31","vie1","sab2","dom3"]';

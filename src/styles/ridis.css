@@ -148,3 +148,5 @@ a.lugar:hover { border-color: var(--accent); }
 label.check { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; font-size: 0.92rem; }
 label.check input { width: 18px; height: 18px; accent-color: var(--green); }
 #agregar-persona[hidden] { display: none; }
+.personas .dias { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; padding-left: 2px; }
+.check.dia { font-size: 0.85rem; color: var(--muted); }
