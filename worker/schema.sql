@@ -32,9 +32,9 @@ CREATE TABLE IF NOT EXISTS compras (
   actualizado TEXT NOT NULL DEFAULT '',
   borrado INTEGER NOT NULL DEFAULT 0,
   editor TEXT NOT NULL DEFAULT '',
-  llevo TEXT NOT NULL DEFAULT '',        -- quién lo lleva de casa
-  llevo_cant TEXT NOT NULL DEFAULT '',   -- cuánto lleva
-  llevo_todo INTEGER NOT NULL DEFAULT 1  -- 1: con eso alcanza; 0: hay que comprar el resto
+  llevo TEXT NOT NULL DEFAULT '',        -- (viejo, una sola persona; ahora va en llevos)
+  llevo_cant TEXT NOT NULL DEFAULT '',
+  llevo_todo INTEGER NOT NULL DEFAULT 1
 );
 -- Si la tabla ya existía sin esas dos columnas:
 -- ALTER TABLE compras ADD COLUMN borrado INTEGER NOT NULL DEFAULT 0;
@@ -84,4 +84,17 @@ CREATE TABLE IF NOT EXISTS intentos (
   fallos INTEGER NOT NULL DEFAULT 0,
   hasta TEXT NOT NULL DEFAULT '',
   actualizado TEXT NOT NULL
+);
+
+-- Quiénes llevan cada cosa de su casa: varios por cosa, cada uno con su cantidad.
+-- cant se descuenta de la cantidad de la lista cuando es un número ("3", "1,5 kg"); si no, texto + alcanza.
+CREATE TABLE IF NOT EXISTS llevos (
+  item TEXT NOT NULL,
+  clave TEXT NOT NULL,          -- clave(quien), para que "Nico" y "nico" sean la misma persona
+  quien TEXT NOT NULL,
+  cant REAL,
+  texto TEXT NOT NULL DEFAULT '',
+  alcanza INTEGER NOT NULL DEFAULT 0,
+  creado TEXT NOT NULL,
+  PRIMARY KEY (item, clave)
 );

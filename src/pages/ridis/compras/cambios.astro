@@ -74,7 +74,11 @@ const config = { api: API, lugares: lugares.map((l) => ({ id: l.id, nombre: l.no
       if (c.accion === 'borrar-gasto') return [quien, ` borró un gasto de `, el('b', {}, c.antes.nombre), ` en ${lugar(c.lugar)}: $ ${Number(c.antes.monto).toLocaleString('es-AR')}${c.antes.nota ? ` (${c.antes.nota})` : ''}`];
       if (c.accion === 'llevar') {
         const d = c.despues;
-        return [quien, ` lleva de casa `, el('b', {}, d.cantidad ? `${d.item} (${d.cantidad})` : d.item), ` de ${lugar(c.lugar)}${d.alcanza ? '' : ', y falta comprar el resto'}${c.antes && c.antes.llevo !== d.llevo ? ` (antes lo llevaba ${c.antes.llevo})` : ''}`];
+        const cosa = el('b', {}, d.cantidad ? `${d.item} (${d.cantidad})` : d.item);
+        // Con varios por cosa, cada uno anota lo suyo; si quien edita anotó por otro, se dice.
+        const quienLleva = d.llevo && d.llevo !== c.quien ? [quien, ` anotó que ${d.llevo} lleva de casa `] : [quien, ` lleva de casa `];
+        const resto = d.alcanza === false ? ', y falta comprar el resto' : ''; // con cantidad que se descuenta, alcanza va null
+        return [...quienLleva, cosa, ` de ${lugar(c.lugar)}${resto}${c.antes ? ` (antes: ${c.antes.cantidad || 'algo'})` : ''}`];
       }
       if (c.accion === 'no-llevar') return [quien, c.antes.llevo === c.quien ? ` ya no lleva ` : ` sacó que ${c.antes.llevo} lleva `, el('b', {}, c.antes.item), ` de ${lugar(c.lugar)}`];
       if (c.accion === 'quitar') return [quien, ` quitó `, el('b', {}, conCant(c.antes)), ` de ${lugar(c.lugar)}`];

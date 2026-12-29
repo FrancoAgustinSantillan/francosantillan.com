@@ -256,4 +256,9 @@ html.lat-contraido .lat-fila .lat-item { margin-right: 8px; }
   .lat-contraer { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .lateral, .lat-fondo, html.con-lateral body { transition: none; } }
-
+.llevan { list-style: none; padding: 0; margin: 6px 0 4px; }
+.llevan li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 0.92rem; }
+.llevan li:last-child { border-bottom: 1px solid var(--line); }
+.cant-fila { flex-wrap: nowrap; }
+.cant-fila .cant-llevo { flex: 0 1 120px; min-width: 70px; }
+.cant-fila .unidad { color: var(--muted); }

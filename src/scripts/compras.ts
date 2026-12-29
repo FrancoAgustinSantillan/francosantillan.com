@@ -3,12 +3,45 @@ import { $, el, norm, crearApi, crearCamino, textoAcceso, CLAVE_CODIGO, CLAVE_NO
 
 type Item = {
   id: string; lugar: string; grupo: string; nombre: string; cantidad: string; detalle: string; sabado: number; hecho: number; quien: string;
-  llevo: string; llevo_cant: string; llevo_todo: number; // alguien lo lleva de casa; llevo_todo 0 = hay que comprar el resto
+  llevos: Llevo[]; // quiénes lo llevan de casa (pueden ser varios)
 };
-// Ya está: se compró, o alguien lo lleva de casa y con eso alcanza.
-const listo = (i: Item) => !!i.hecho || (!!i.llevo && !!i.llevo_todo);
-const deCasa = (i: Item) => !!i.llevo && !!i.llevo_todo && !i.hecho;
-const textoCasa = (i: Item) => (i.llevo ? `🏠 Lo lleva ${i.llevo}${i.llevo_cant ? ` · ${i.llevo_cant}` : ''}${i.llevo_todo ? '' : ' · falta comprar el resto'}` : '');
+// cant: cuánto lleva, si la cantidad de la lista es un número ("3", "1,5 kg"); si no, texto libre y alcanza.
+type Llevo = { item: string; quien: string; cant: number | null; texto: string; alcanza: number };
+
+// "3" → 3; "1,5 kg" → 1,5 kg; "x3" → 3. "4 × 1,5 L" o "2 maples y 6" no se pueden ir descontando.
+function medir(cantidad: string) {
+  const m = cantidad.trim().match(/^(?:x\s*)?(\d+(?:[.,]\d+)?)\s*(.*)$/i);
+  if (!m || /\d/.test(m[2])) return null;
+  const n = Number(m[1].replace(',', '.'));
+  return n > 0 ? { n, unidad: m[2].trim() } : null;
+}
+const numero = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 });
+const conUnidad = (n: number, unidad: string) => (unidad ? `${numero(n)} ${unidad}` : numero(n));
+// "1,5" y "1.5" valen 1,5; con coma, los puntos son de miles.
+const leerNumero = (t: string) => Number(t.includes(',') ? t.trim().replace(/\./g, '').replace(',', '.') : t.trim());
+
+// Cuánto cubren entre todos los que lo llevan: se va descontando hasta llegar a lo de la lista.
+function cobertura(i: Item) {
+  const m = medir(i.cantidad);
+  const lleva = i.llevos.reduce((t, l) => t + (l.cant ?? 0), 0);
+  if (m && i.llevos.every((l) => l.cant !== null)) {
+    const falta = Math.max(0, Math.round((m.n - lleva) * 100) / 100);
+    return { medible: true, unidad: m.unidad, falta, cubierto: i.llevos.length > 0 && falta === 0 };
+  }
+  return { medible: false, unidad: '', falta: null as number | null, cubierto: i.llevos.some((l) => l.alcanza) };
+}
+// Ya está: se compró, o lo cubren los que lo llevan de casa.
+const listo = (i: Item) => !!i.hecho || cobertura(i).cubierto;
+const deCasa = (i: Item) => !i.hecho && cobertura(i).cubierto;
+const faltaTexto = (i: Item) => {
+  const c = cobertura(i);
+  return c.cubierto ? '' : c.falta !== null ? `falta comprar ${conUnidad(c.falta, c.unidad)}` : 'falta comprar el resto';
+};
+function textoCasa(i: Item) {
+  if (!i.llevos.length) return '';
+  const quienes = i.llevos.map((l) => `${l.quien} lleva ${l.texto || 'algo'}`).join(' · ');
+  return `🏠 ${quienes}${i.hecho || cobertura(i).cubierto ? '' : ` · ${faltaTexto(i)}`}`;
+}
 type Tipo = 'comida' | 'alcohol';
 type Gasto = { id: number; lugar: string; nombre: string; monto: number; nota: string; tipo: Tipo; creado: string };
 // dias llega solo a quienes editan; al resto le llega peso (cuántas comidas está).
@@ -55,7 +88,8 @@ export function iniciar(cfg: Config) {
     const mia = ++vuelta;
     const data = await crearApi(cfg.api, `/compras?yo=${encodeURIComponent(yo())}`, () => codigo)('GET');
     if (mia !== vuelta) return;
-    items = data.items;
+    const llevos: Llevo[] = data.llevos ?? [];
+    items = data.items.map((i: Item) => ({ ...i, llevos: llevos.filter((l) => l.item === i.id) }));
     gastos = data.gastos;
     personas = data.personas;
     puedeEditar = !!data.editor;
@@ -110,10 +144,11 @@ export function iniciar(cfg: Config) {
         el('span', { class: 'casa' }), el('span', { class: 'quien' })),
     );
     const botones = el('div', { class: 'botones-item' });
-    // Anotarse lo puede cualquiera; cambiarlo o sacarlo, quien lo anotó o quien edita la lista.
-    const esMio = !i.llevo || norm(i.llevo) === norm(yo()) || puedeEditar;
-    if (esMio) {
-      const llevar = el('button', { type: 'button', class: 'link llevar', 'aria-label': `${i.llevo ? 'Cambiar quién lleva' : 'Llevo de casa'} ${i.nombre}` }, i.llevo ? 'Cambiar' : 'Llevo de casa');
+    // Se puede anotar cualquiera mientras falte; cada uno cambia lo suyo, y quien edita la lista, lo de todos.
+    const mio = i.llevos.find((l) => norm(l.quien) === norm(yo()));
+    if (mio || !cobertura(i).cubierto || (puedeEditar && i.llevos.length)) {
+      const texto = mio ? 'Cambiar lo mío' : cobertura(i).cubierto ? 'Cambiar' : 'Llevo de casa';
+      const llevar = el('button', { type: 'button', class: 'link llevar', 'aria-label': `${texto}: ${i.nombre}` }, texto);
       llevar.addEventListener('click', () => formLlevar(li, i));
       botones.append(llevar);
     }
@@ -129,34 +164,75 @@ export function iniciar(cfg: Config) {
   function formLlevar(li: HTMLElement, i: Item) {
     if (!yo()) return aviso('Primero poné tu nombre arriba.');
     editando = true;
-    const cant = el('input', { id: `llevo-${i.id}`, maxlength: '30', placeholder: 'Ej.: 1 kg' }) as HTMLInputElement;
-    cant.value = i.llevo ? i.llevo_cant : i.cantidad;
-    const alcanza = el('input', { type: 'checkbox' }) as HTMLInputElement;
-    alcanza.checked = i.llevo ? !!i.llevo_todo : true;
+    const salir = () => { editando = false; firma = ''; pintarLista(); };
+    const mio = i.llevos.find((l) => norm(l.quien) === norm(yo()));
+    const otros = i.llevos.filter((l) => l !== mio);
+    const c = cobertura(i);
+    // Lo que queda sin cubrir sin contar lo mío: es lo máximo que puedo anotar.
+    const queda = c.medible ? Math.round((c.falta! + (mio?.cant ?? 0)) * 100) / 100 : null;
+
     const guardar = el('button', { type: 'submit' }, 'Guardar');
     const cancelar = el('button', { type: 'button', class: 'link' }, 'Cancelar');
-    const fila = el('div', { class: 'fila' }, guardar);
-    const otro = i.llevo && norm(i.llevo) !== norm(yo());
-    if (i.llevo) {
-      const sacar = el('button', { type: 'button', class: 'secundario' }, otro ? `Ya no lo lleva ${i.llevo}` : 'Ya no lo llevo');
+    cancelar.addEventListener('click', salir);
+    const fila = el('div', { class: 'fila' });
+    const partes: (Node | string)[] = [el('p', { class: 'llevar-titulo' }, el('b', {}, i.nombre), i.cantidad ? ` · en la lista: ${i.cantidad}` : '')];
+    if (otros.length) {
+      const ul = el('ul', { class: 'llevan' });
+      for (const l of otros) {
+        const fila = el('li', {}, el('span', {}, `${l.quien} lleva ${l.texto || 'algo'}`));
+        if (puedeEditar) {
+          const sacar = el('button', { type: 'button', class: 'link' }, 'Sacar');
+          sacar.addEventListener('click', () => {
+            if (confirm(`¿Sacar que ${l.quien} lleva ${i.nombre}?`)) cambio('/compras/llevar', { id: i.id, llevo: false, quien: l.quien }, salir);
+          });
+          fila.append(sacar);
+        }
+        ul.append(fila);
+      }
+      partes.push(ul);
+    }
+
+    let leer: () => Record<string, unknown> | string;
+    if (c.medible && queda! <= 0 && !mio) {
+      partes.push(el('p', { class: 'ayuda' }, 'Ya está todo cubierto entre los que lo llevan.'));
+      leer = () => 'Ya está todo cubierto.';
+      guardar.hidden = true;
+    } else if (c.medible) {
+      const cant = el('input', { id: `llevo-${i.id}`, inputmode: 'decimal', class: 'cant-llevo', autocomplete: 'off' }) as HTMLInputElement;
+      cant.value = numero(mio?.cant ?? queda!);
+      partes.push(el('label', { for: `llevo-${i.id}` }, `¿Cuánto llevás? Faltan ${conUnidad(queda!, c.unidad)}`),
+        el('div', { class: 'fila cant-fila' }, cant, c.unidad ? el('span', { class: 'unidad' }, c.unidad) : ''));
+      leer = () => {
+        const n = leerNumero(cant.value);
+        if (!(n > 0)) return 'Poné cuánto llevás, por ejemplo 1.';
+        if (n > queda! + 1e-9) return `Faltan solo ${conUnidad(queda!, c.unidad)}.`;
+        return { cant: n, texto: conUnidad(n, c.unidad) };
+      };
+    } else {
+      const cant = el('input', { id: `llevo-${i.id}`, maxlength: '30', placeholder: 'Ej.: 1 kg' }) as HTMLInputElement;
+      cant.value = mio ? mio.texto : i.cantidad;
+      const alcanza = el('input', { type: 'checkbox' }) as HTMLInputElement;
+      alcanza.checked = mio ? !!mio.alcanza : !otros.length;
+      partes.push(el('label', { for: `llevo-${i.id}` }, '¿Cuánto llevás de casa?'), cant,
+        el('label', { class: 'check' }, alcanza, 'Con eso alcanza, no hay que comprar más'));
+      leer = () => (cant.value.trim() ? { texto: cant.value, alcanza: alcanza.checked } : 'Poné cuánto llevás.');
+    }
+    fila.append(guardar);
+    if (mio) {
+      const sacar = el('button', { type: 'button', class: 'secundario' }, 'Ya no lo llevo');
       sacar.addEventListener('click', () => cambio('/compras/llevar', { id: i.id, llevo: false }, salir));
       fila.append(sacar);
     }
     fila.append(cancelar);
-    const form = el('form', { class: 'llevar-item' },
-      el('p', { class: 'llevar-titulo' }, el('b', {}, i.nombre), i.cantidad ? ` · en la lista: ${i.cantidad}` : ''),
-      otro ? el('p', { class: 'ayuda' }, `Ahora lo lleva ${i.llevo}. Si guardás, queda a tu nombre.`) : '',
-      el('label', { for: `llevo-${i.id}` }, '¿Cuánto llevás de casa?'), cant,
-      el('label', { class: 'check' }, alcanza, 'Con eso alcanza, no hay que comprarlo'),
-      fila,
-    );
+    partes.push(fila);
+    const form = el('form', { class: 'llevar-item' }, ...partes);
     li.replaceChildren(form);
-    cant.focus();
-    const salir = () => { editando = false; firma = ''; pintarLista(); };
-    cancelar.addEventListener('click', salir);
+    form.querySelector<HTMLInputElement>('input')?.focus();
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      await cambio('/compras/llevar', { id: i.id, llevo: true, cantidad: cant.value, alcanza: alcanza.checked }, salir);
+      const datos = leer();
+      if (typeof datos === 'string') return aviso(datos);
+      await cambio('/compras/llevar', { id: i.id, llevo: true, ...datos }, salir);
     });
   }
 
@@ -237,7 +313,7 @@ export function iniciar(cfg: Config) {
 
   function pintarLista() {
     // Se rearma solo si cambió la lista (o quién puede editar); si no, se actualiza lo tachado.
-    const nueva = JSON.stringify([puedeEditar, yo(), items.filter((i) => i.lugar === cfg.lugar).map((i) => [i.id, i.nombre, i.cantidad, i.detalle, i.llevo])]);
+    const nueva = JSON.stringify([puedeEditar, yo(), items.filter((i) => i.lugar === cfg.lugar).map((i) => [i.id, i.nombre, i.cantidad, i.detalle, i.llevos])]);
     const escribiendo = [...document.querySelectorAll<HTMLInputElement>('.agregar-item input')].some((i) => i.value || i === document.activeElement);
     if (nueva !== firma && !editando && !escribiendo) {
       armarLista();
@@ -409,7 +485,8 @@ export function iniciar(cfg: Config) {
     $('mio-titulo').textContent = `Lo tuyo, ${nombre}`;
     const contenido = $('mio-contenido');
     contenido.replaceChildren();
-    const lleva = items.filter((i) => i.llevo && norm(i.llevo) === k);
+    const suyo = (i: Item) => i.llevos.find((l) => norm(l.quien) === k);
+    const lleva = items.filter(suyo);
     const compro = items.filter((i) => i.hecho && i.quien && norm(i.quien) === k);
     const pago = gastos.filter((g) => norm(g.nombre) === k);
 
@@ -426,7 +503,7 @@ export function iniciar(cfg: Config) {
     };
     bloque('Lo que llevás de casa', lleva, 'No anotaste nada para llevar. Se anota con “Llevo de casa” en la lista de cada lugar.', (i) => [
       el('span', {}, i.nombre),
-      el('span', { class: 'detalle' }, [i.llevo_cant, i.llevo_todo ? '' : 'falta comprar el resto'].filter(Boolean).join(' · ')),
+      el('span', { class: 'detalle' }, [suyo(i)!.texto, i.hecho ? '' : faltaTexto(i)].filter(Boolean).join(' · ')),
     ]);
     bloque('Lo que tachaste como comprado', compro, 'Todavía no tachaste nada.', (i) => [
       el('span', {}, i.nombre),
@@ -444,18 +521,19 @@ export function iniciar(cfg: Config) {
 
   // Qué lleva cada uno de su casa.
   function pintarCasa() {
-    const llevados = items.filter((i) => i.llevo);
+    const llevados = items.filter((i) => i.llevos.length);
     const ul = $('de-casa');
     ul.replaceChildren();
-    const quienes = new Map<string, Item[]>();
-    for (const i of llevados) quienes.set(norm(i.llevo), [...(quienes.get(norm(i.llevo)) || []), i]);
+    const quienes = new Map<string, { l: Llevo; i: Item }[]>();
+    for (const i of llevados) for (const l of i.llevos) quienes.set(norm(l.quien), [...(quienes.get(norm(l.quien)) || []), { l, i }]);
     for (const suyos of [...quienes.values()].sort((a, b) => b.length - a.length)) {
       const cosas = el('ul', { class: 'cosas' });
-      for (const i of suyos) {
-        cosas.append(el('li', {}, el('span', {}, i.nombre, i.llevo_cant ? ` · ${i.llevo_cant}` : ''),
-          el('span', { class: 'detalle' }, `${nombreLugar(i.lugar)}${i.llevo_todo ? '' : ' · falta comprar el resto'}`)));
+      for (const { l, i } of suyos) {
+        const falta = i.hecho ? '' : faltaTexto(i);
+        cosas.append(el('li', {}, el('span', {}, i.nombre, l.texto ? ` · ${l.texto}` : ''),
+          el('span', { class: 'detalle' }, `${nombreLugar(i.lugar)}${falta ? ` · ${falta}` : ''}`)));
       }
-      ul.append(el('li', {}, el('b', {}, suyos[0].llevo), cosas));
+      ul.append(el('li', {}, el('b', {}, suyos[0].l.quien), cosas));
     }
     $('sin-casa').hidden = llevados.length > 0;
     $('casa-info').textContent = llevados.length === 1 ? '1 cosa' : `${llevados.length} cosas`;
@@ -575,10 +653,10 @@ export function iniciar(cfg: Config) {
     const avance = (lista: Item[]) => `${lista.filter(listo).length}/${lista.length}`;
     cuenta('todo', avance(items));
     for (const l of cfg.lugares) cuenta(l.id, avance(items.filter((i) => i.lugar === l.id)));
-    cuenta('casa', String(items.filter((i) => i.llevo).length));
+    cuenta('casa', String(items.filter((i) => i.llevos.length).length));
     cuenta('gastos', plata(sumar(gastos)));
     const k = norm(yo());
-    cuenta('tuyo', k ? String(items.filter((i) => (i.llevo && norm(i.llevo) === k) || (i.hecho && norm(i.quien) === k)).length) : '');
+    cuenta('tuyo', k ? String(items.filter((i) => i.llevos.some((l) => norm(l.quien) === k) || (i.hecho && norm(i.quien) === k)).length) : '');
     const editor = document.querySelector<HTMLElement>('#lateral [data-solo-editor]');
     if (editor) editor.hidden = !puedeEditar;
     const yoLat = document.querySelector<HTMLElement>('#lateral .lat-yo');
