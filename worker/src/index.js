@@ -10,6 +10,7 @@
 // POST /compras/editar  -> cambia nombre o cantidad de un ítem (solo EDITORES)
 // POST /compras/agregar -> agrega un ítem (solo EDITORES)
 // POST /compras/quitar  -> oculta un ítem (solo EDITORES); queda en la base por si hay que volverlo
+// POST /compras/persona -> quién entra en cada parte de la división {persona, comida, alcohol} (solo EDITORES)
 // El código se guarda como secret del Worker (CODIGO), no en el repo.
 
 const ORIGENES = ['https://francosantillan.com', 'http://localhost:4321'];
@@ -20,6 +21,8 @@ const LUGARES = ['carniceria', 'panaderia', 'verduleria', 'distribuidora', 'bebi
 const MAX_GASTOS = 300;
 const MAX_MONTO = 50_000_000;
 const MAX_ITEMS = 400;
+const MAX_PERSONAS_DIVISION = 30;
+const TIPOS = ['comida', 'alcohol'];
 // Quiénes pueden cambiar la lista: secret EDITORES, nombres separados por coma (se comparan como en clave()).
 // No es una contraseña: es para que el resto no la toque sin querer.
 function esEditor(env, nombre) {
@@ -40,12 +43,13 @@ async function leerJson(req) {
 
 async function compras(req, env, ruta, origin, url) {
   if (ruta === '/compras' && req.method === 'GET') {
-    const [items, gastos] = await env.DB.batch([
-      env.DB.prepare('SELECT id, lugar, grupo, nombre, cantidad, sabado, hecho, quien FROM compras WHERE borrado = 0 ORDER BY lugar, orden'),
-      env.DB.prepare('SELECT id, lugar, nombre, monto, nota, creado FROM gastos ORDER BY id'),
+    const [items, gastos, personas] = await env.DB.batch([
+      env.DB.prepare('SELECT id, lugar, grupo, nombre, cantidad, detalle, sabado, hecho, quien FROM compras WHERE borrado = 0 ORDER BY lugar, orden'),
+      env.DB.prepare('SELECT id, lugar, nombre, monto, nota, tipo, creado FROM gastos ORDER BY id'),
+      env.DB.prepare('SELECT nombre, comida, alcohol FROM personas ORDER BY orden, nombre'),
     ]);
     const editor = esEditor(env, limpiar(url.searchParams.get('yo'), 40));
-    return json({ items: items.results, gastos: gastos.results, editor }, 200, origin);
+    return json({ items: items.results, gastos: gastos.results, personas: personas.results, editor }, 200, origin);
   }
   if (req.method !== 'POST') return json({ error: 'método no permitido' }, 405, origin);
   const body = await leerJson(req);
@@ -67,18 +71,36 @@ async function compras(req, env, ruta, origin, url) {
     if (!LUGARES.includes(body.lugar)) return json({ error: 'lugar inválido' }, 400, origin);
     if (!nombre) return json({ error: 'falta el nombre' }, 400, origin);
     if (!Number.isInteger(monto) || monto <= 0 || monto > MAX_MONTO) return json({ error: 'monto inválido' }, 400, origin);
+    const tipo = body.tipo ?? 'comida';
+    if (!TIPOS.includes(tipo)) return json({ error: 'tipo inválido' }, 400, origin);
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM gastos').first();
     if (n >= MAX_GASTOS) return json({ error: 'ya hay demasiados gastos cargados' }, 409, origin);
-    await env.DB.prepare('INSERT INTO gastos (lugar, nombre, monto, nota, creado) VALUES (?1, ?2, ?3, ?4, ?5)')
-      .bind(body.lugar, nombre, monto, limpiar(body.nota, 80), ahora).run();
+    await env.DB.prepare('INSERT INTO gastos (lugar, nombre, monto, nota, tipo, creado) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
+      .bind(body.lugar, nombre, monto, limpiar(body.nota, 80), tipo, ahora).run();
     return json({ ok: true }, 200, origin);
   }
 
-  if (['/compras/editar', '/compras/agregar', '/compras/quitar'].includes(ruta)) {
+  if (['/compras/editar', '/compras/agregar', '/compras/quitar', '/compras/persona'].includes(ruta)) {
     const editor = limpiar(body.nombre, 40);
     if (!esEditor(env, editor)) return json({ error: 'no podés cambiar la lista' }, 403, origin);
     const item = limpiar(body.item, 80);
     const cantidad = limpiar(body.cantidad, 30);
+    const detalle = limpiar(body.detalle, 80);
+
+    if (ruta === '/compras/persona') {
+      const persona = limpiar(body.persona, 40);
+      if (!persona || typeof body.comida !== 'boolean' || typeof body.alcohol !== 'boolean') return json({ error: 'datos inválidos' }, 400, origin);
+      const existe = await env.DB.prepare('SELECT 1 FROM personas WHERE clave = ?1').bind(clave(persona)).first();
+      if (!existe) {
+        const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM personas').first();
+        if (n >= MAX_PERSONAS_DIVISION) return json({ error: 'ya hay demasiadas personas' }, 409, origin);
+      }
+      await env.DB.prepare(
+        `INSERT INTO personas (clave, nombre, comida, alcohol, orden) VALUES (?1, ?2, ?3, ?4, 99)
+         ON CONFLICT(clave) DO UPDATE SET comida = ?3, alcohol = ?4`,
+      ).bind(clave(persona), persona, body.comida ? 1 : 0, body.alcohol ? 1 : 0).run();
+      return json({ ok: true }, 200, origin);
+    }
 
     if (ruta === '/compras/agregar') {
       if (!LUGARES.includes(body.lugar)) return json({ error: 'lugar inválido' }, 400, origin);
@@ -87,8 +109,8 @@ async function compras(req, env, ruta, origin, url) {
       const { n, max } = await env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(orden), 0) AS max FROM compras WHERE lugar = ?1').bind(body.lugar).first();
       if (n >= MAX_ITEMS) return json({ error: 'la lista ya es demasiado larga' }, 409, origin);
       const id = `${body.lugar}-${max + 1}`;
-      await env.DB.prepare('INSERT INTO compras (id, lugar, grupo, nombre, cantidad, orden, editor, actualizado) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)')
-        .bind(id, body.lugar, grupo, item, cantidad, max + 1, editor, ahora).run();
+      await env.DB.prepare('INSERT INTO compras (id, lugar, grupo, nombre, cantidad, detalle, orden, editor, actualizado) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)')
+        .bind(id, body.lugar, grupo, item, cantidad, detalle, max + 1, editor, ahora).run();
       return json({ ok: true, id }, 200, origin);
     }
 
@@ -96,7 +118,7 @@ async function compras(req, env, ruta, origin, url) {
     const r = ruta === '/compras/quitar'
       ? await env.DB.prepare('UPDATE compras SET borrado = 1, editor = ?1, actualizado = ?2 WHERE id = ?3').bind(editor, ahora, body.id).run()
       : item
-        ? await env.DB.prepare('UPDATE compras SET nombre = ?1, cantidad = ?2, editor = ?3, actualizado = ?4 WHERE id = ?5').bind(item, cantidad, editor, ahora, body.id).run()
+        ? await env.DB.prepare('UPDATE compras SET nombre = ?1, cantidad = ?2, detalle = ?3, editor = ?4, actualizado = ?5 WHERE id = ?6').bind(item, cantidad, detalle, editor, ahora, body.id).run()
         : null;
     if (!r) return json({ error: 'falta qué comprar' }, 400, origin);
     if (!r.meta.changes) return json({ error: 'ítem inexistente' }, 404, origin);

@@ -1,8 +1,11 @@
 // Lista de compras de /ridis/compras: tachar ítems y sumar lo gastado, compartido entre todos.
-import { $, el, crearApi, crearCamino, CLAVE_CODIGO, CLAVE_NOMBRE } from './ridis';
+import { $, el, norm, crearApi, crearCamino, CLAVE_CODIGO, CLAVE_NOMBRE } from './ridis';
 
-type Item = { id: string; lugar: string; grupo: string; nombre: string; cantidad: string; sabado: number; hecho: number; quien: string };
-type Gasto = { id: number; lugar: string; nombre: string; monto: number; nota: string; creado: string };
+type Item = { id: string; lugar: string; grupo: string; nombre: string; cantidad: string; detalle: string; sabado: number; hecho: number; quien: string };
+type Tipo = 'comida' | 'alcohol';
+type Gasto = { id: number; lugar: string; nombre: string; monto: number; nota: string; tipo: Tipo; creado: string };
+type Persona = { nombre: string; comida: number; alcohol: number };
+const TIPOS: Record<Tipo, string> = { comida: 'Comida y todo lo demás', alcohol: 'Alcohol' };
 type Lugar = { id: string; nombre: string; detalle: string };
 type Config = { api: string; lugar: string | null; lugares: Lugar[] };
 
@@ -20,6 +23,7 @@ export function iniciar(cfg: Config) {
   let codigo = localStorage.getItem(CLAVE_CODIGO) || '';
   let items: Item[] = [];
   let gastos: Gasto[] = [];
+  let personas: Persona[] = [];
   let ocupado = false;
   let firma = '';
   let puedeEditar = false;
@@ -36,6 +40,7 @@ export function iniciar(cfg: Config) {
     if (mia !== vuelta) return;
     items = data.items;
     gastos = data.gastos;
+    personas = data.personas;
     puedeEditar = !!data.editor;
   }
 
@@ -83,7 +88,7 @@ export function iniciar(cfg: Config) {
     const nombre = el('span', { class: 'nombre' }, i.nombre);
     if (i.sabado) nombre.append(' ', el('span', { class: 'badge confirmar', title: 'Se puede comprar el sábado 2 en el pueblo' }, 'sábado'));
     const li = el('li', { 'data-id': i.id },
-      el('label', { class: 'item' }, caja, nombre, el('span', { class: 'cant' }, i.cantidad), el('span', { class: 'quien' })),
+      el('label', { class: 'item' }, caja, nombre, el('span', { class: 'cant' }, i.cantidad), el('span', { class: 'para' }, i.detalle), el('span', { class: 'quien' })),
     );
     if (puedeEditar) {
       const editar = el('button', { type: 'button', class: 'link editar', 'aria-label': `Editar ${i.nombre}` }, 'Editar');
@@ -94,21 +99,23 @@ export function iniciar(cfg: Config) {
     return li;
   }
 
-  function campos(item = '', cantidad = '') {
+  function campos(item = '', cantidad = '', para = '') {
     const nombre = el('input', { maxlength: '80', placeholder: 'Qué comprar', 'aria-label': 'Qué comprar' }) as HTMLInputElement;
     const cant = el('input', { maxlength: '30', placeholder: 'Cantidad', 'aria-label': 'Cantidad', class: 'cant-input' }) as HTMLInputElement;
+    const detalle = el('input', { maxlength: '80', placeholder: 'Para qué comida (opcional)', 'aria-label': 'Para qué comida', class: 'para-input' }) as HTMLInputElement;
     nombre.value = item;
     cant.value = cantidad;
-    return { nombre, cant };
+    detalle.value = para;
+    return { nombre, cant, detalle, caja: el('div', { class: 'campos-item' }, nombre, cant, detalle) };
   }
 
   function formEditar(li: HTMLElement, i: Item) {
     editando = true;
-    const { nombre, cant } = campos(i.nombre, i.cantidad);
+    const { nombre, cant, detalle, caja } = campos(i.nombre, i.cantidad, i.detalle);
     const guardar = el('button', { type: 'submit' }, 'Guardar');
     const quitar = el('button', { type: 'button', class: 'secundario' }, 'Quitar');
     const cancelar = el('button', { type: 'button', class: 'link' }, 'Cancelar');
-    const form = el('form', { class: 'editar-item' }, el('div', { class: 'campos-item' }, nombre, cant), el('div', { class: 'fila' }, guardar, quitar, cancelar));
+    const form = el('form', { class: 'editar-item' }, caja, el('div', { class: 'fila' }, guardar, quitar, cancelar));
     li.replaceChildren(form);
     nombre.focus();
     const salir = () => { editando = false; firma = ''; pintarLista(); };
@@ -116,7 +123,7 @@ export function iniciar(cfg: Config) {
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (!nombre.value.trim()) return aviso('Poné qué comprar, o tocá Quitar.');
-      await cambio('/compras/editar', { id: i.id, item: nombre.value, cantidad: cant.value }, salir);
+      await cambio('/compras/editar', { id: i.id, item: nombre.value, cantidad: cant.value, detalle: detalle.value }, salir);
     });
     quitar.addEventListener('click', async () => {
       if (!confirm(`¿Quitar “${i.nombre}” de la lista?`)) return;
@@ -125,13 +132,13 @@ export function iniciar(cfg: Config) {
   }
 
   function formAgregar(grupo: string) {
-    const { nombre, cant } = campos();
-    const form = el('form', { class: 'agregar-item' }, el('div', { class: 'campos-item' }, nombre, cant), el('button', { type: 'submit', class: 'secundario' }, grupo ? `Agregar a ${grupo}` : 'Agregar'));
+    const { nombre, cant, detalle, caja } = campos();
+    const form = el('form', { class: 'agregar-item' }, caja, el('button', { type: 'submit', class: 'secundario' }, grupo ? `Agregar a ${grupo}` : 'Agregar'));
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (!nombre.value.trim()) return aviso('Poné qué comprar.');
-      await cambio('/compras/agregar', { lugar: cfg.lugar, grupo, item: nombre.value, cantidad: cant.value }, () => {
-        nombre.value = cant.value = '';
+      await cambio('/compras/agregar', { lugar: cfg.lugar, grupo, item: nombre.value, cantidad: cant.value, detalle: detalle.value }, () => {
+        nombre.value = cant.value = detalle.value = '';
         nombre.blur();
         cant.blur();
         firma = '';
@@ -169,7 +176,7 @@ export function iniciar(cfg: Config) {
 
   function pintarLista() {
     // Se rearma solo si cambió la lista (o quién puede editar); si no, se actualiza lo tachado.
-    const nueva = JSON.stringify([puedeEditar, items.filter((i) => i.lugar === cfg.lugar).map((i) => [i.id, i.nombre, i.cantidad])]);
+    const nueva = JSON.stringify([puedeEditar, items.filter((i) => i.lugar === cfg.lugar).map((i) => [i.id, i.nombre, i.cantidad, i.detalle])]);
     const escribiendo = [...document.querySelectorAll<HTMLInputElement>('.agregar-item input')].some((i) => i.value || i === document.activeElement);
     if (nueva !== firma && !editando && !escribiendo) {
       armarLista();
@@ -196,7 +203,7 @@ export function iniciar(cfg: Config) {
       const borrar = el('button', { type: 'button', class: 'link borrar', 'aria-label': `Borrar el gasto de ${g.nombre}` }, 'Borrar');
       borrar.addEventListener('click', () => borrarGasto(g));
       ul.append(el('li', {},
-        el('span', {}, el('b', {}, g.nombre), g.nota ? ` · ${g.nota}` : ''),
+        el('span', {}, el('b', {}, g.nombre), g.tipo === 'alcohol' ? ' · alcohol' : '', g.nota ? ` · ${g.nota}` : ''),
         el('span', { class: 'monto' }, plata(g.monto)),
         borrar,
       ));
@@ -251,13 +258,17 @@ export function iniciar(cfg: Config) {
       const nombre = $<HTMLInputElement>('g-nombre').value.trim();
       const monto = leerMonto($<HTMLInputElement>('g-monto').value);
       const nota = $<HTMLInputElement>('g-nota').value.trim();
+      const tipo = form.querySelector<HTMLInputElement>('input[name=tipo]:checked')?.value || 'comida';
       if (!nombre) return mostrarError(err, 'Poné quién pagó.');
       if (!(monto > 0)) return mostrarError(err, 'Poné el monto en pesos, por ejemplo 45.000.');
       const boton = form.querySelector('button')!;
       boton.disabled = true;
       try {
-        await apiRuta('/compras/gasto', { lugar: cfg.lugar, nombre, monto, nota });
-        localStorage.setItem(CLAVE_NOMBRE, nombre);
+        await apiRuta('/compras/gasto', { lugar: cfg.lugar, nombre, monto, nota, tipo });
+        if (!yo()) {
+          localStorage.setItem(CLAVE_NOMBRE, nombre); // solo si no tenía: cargar un gasto de otro no te cambia quién sos
+          pintarYo();
+        }
         $<HTMLInputElement>('g-monto').value = '';
         $<HTMLInputElement>('g-nota').value = '';
         await cargar();
@@ -298,15 +309,116 @@ export function iniciar(cfg: Config) {
     }
     $('total').textContent = plata(sumar(gastos));
 
+    // "nico" y "Nico" son la misma persona; se muestra el nombre como está en la división, si está.
     const porPersona = new Map<string, number>();
-    for (const g of gastos) porPersona.set(g.nombre, (porPersona.get(g.nombre) || 0) + g.monto);
+    for (const g of gastos) porPersona.set(norm(g.nombre), (porPersona.get(norm(g.nombre)) || 0) + g.monto);
+    const mostrar = (k: string) => personas.find((p) => norm(p.nombre) === k)?.nombre ?? gastos.find((g) => norm(g.nombre) === k)!.nombre;
     const pp = $('por-persona');
     pp.replaceChildren();
-    for (const [nombre, monto] of [...porPersona].sort((a, b) => b[1] - a[1])) {
-      const lugaresSuyos = [...new Set(gastos.filter((g) => g.nombre === nombre).map((g) => nombreLugar(g.lugar)))];
+    for (const [k, monto] of [...porPersona].sort((a, b) => b[1] - a[1])) {
+      const nombre = mostrar(k);
+      const lugaresSuyos = [...new Set(gastos.filter((g) => norm(g.nombre) === k).map((g) => nombreLugar(g.lugar)))];
       pp.append(el('li', {}, el('span', {}, el('b', {}, nombre), ` · ${lugaresSuyos.join(', ')}`), el('span', { class: 'monto' }, plata(monto))));
     }
     $('sin-gastos').hidden = gastos.length > 0;
+    pintarDivision();
+  }
+
+  // ---------- División: cada gasto se reparte entre los que entran en su tipo ----------
+
+  function dividir() {
+    const filas = new Map<string, { nombre: string; puso: number; toca: number; enDivision: boolean }>();
+    for (const p of personas) filas.set(norm(p.nombre), { nombre: p.nombre, puso: 0, toca: 0, enDivision: true });
+    const sinNadie: Tipo[] = [];
+    for (const g of gastos) {
+      const k = norm(g.nombre);
+      if (!filas.has(k)) filas.set(k, { nombre: g.nombre, puso: 0, toca: 0, enDivision: false });
+      filas.get(k)!.puso += g.monto;
+      const entran = personas.filter((p) => p[g.tipo]);
+      if (!entran.length) { if (!sinNadie.includes(g.tipo)) sinNadie.push(g.tipo); continue; }
+      for (const p of entran) filas.get(norm(p.nombre))!.toca += g.monto / entran.length;
+    }
+    // Quién le pasa a quién: los que deben le pagan a los que pusieron de más, de mayor a menor.
+    const saldos = [...filas.values()].map((f) => ({ nombre: f.nombre, saldo: Math.round(f.puso - f.toca) }));
+    const deben = saldos.filter((x) => x.saldo < 0).sort((a, b) => a.saldo - b.saldo);
+    const cobran = saldos.filter((x) => x.saldo > 0).sort((a, b) => b.saldo - a.saldo);
+    const pases: { de: string; a: string; monto: number }[] = [];
+    let i = 0;
+    let j = 0;
+    while (i < deben.length && j < cobran.length) {
+      const monto = Math.min(-deben[i].saldo, cobran[j].saldo);
+      if (monto >= 1) pases.push({ de: deben[i].nombre, a: cobran[j].nombre, monto });
+      deben[i].saldo += monto;
+      cobran[j].saldo -= monto;
+      if (deben[i].saldo > -1) i++;
+      if (cobran[j].saldo < 1) j++;
+    }
+    return { filas: [...filas.values()], pases, sinNadie };
+  }
+
+  function pintarDivision() {
+    const { filas, pases, sinNadie } = dividir();
+    const tabla = $('division');
+    tabla.replaceChildren();
+    for (const f of filas) {
+      const saldo = Math.round(f.puso - f.toca);
+      tabla.append(el('li', {},
+        el('span', {}, el('b', {}, f.nombre), f.enDivision ? '' : ' · no está en la división'),
+        el('span', { class: 'detalle' }, `puso ${plata(f.puso)} · le toca ${plata(Math.round(f.toca))}`),
+        el('span', { class: `monto ${saldo > 0 ? 'a-favor' : saldo < 0 ? 'en-contra' : ''}` }, saldo > 0 ? `+${plata(saldo)}` : plata(saldo)),
+      ));
+    }
+    const ul = $('pases');
+    ul.replaceChildren();
+    for (const p of pases) ul.append(el('li', {}, el('span', {}, el('b', {}, p.de), ' le pasa a ', el('b', {}, p.a)), el('span', { class: 'monto' }, plata(p.monto))));
+    $('sin-pases').hidden = pases.length > 0;
+    const avisos = $('division-avisos');
+    avisos.replaceChildren(...sinNadie.map((t) => el('p', { class: 'error' }, `Hay gastos de “${TIPOS[t]}” pero nadie entra en esa parte.`)));
+    pintarPersonas();
+  }
+
+  function pintarPersonas() {
+    const ul = $('personas');
+    if (ul.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text') return;
+    ul.replaceChildren();
+    for (const p of personas) {
+      const fila = el('li', {}, el('b', {}, p.nombre));
+      for (const t of Object.keys(TIPOS) as Tipo[]) {
+        const caja = el('input', { type: 'checkbox' }) as HTMLInputElement;
+        caja.checked = !!p[t];
+        caja.disabled = !puedeEditar;
+        caja.addEventListener('change', () => guardarPersona(p.nombre, t === 'comida' ? caja.checked : !!p.comida, t === 'alcohol' ? caja.checked : !!p.alcohol));
+        fila.append(el('label', { class: 'check' }, caja, t === 'comida' ? 'Comida y demás' : 'Alcohol'));
+      }
+      ul.append(fila);
+    }
+    $('personas-ayuda').textContent = puedeEditar
+      ? 'Destildá a quien no entra en una parte. Para sumar a alguien, poné su nombre abajo.'
+      : 'Solo quien edita la lista puede cambiar esto.';
+    $('agregar-persona').hidden = !puedeEditar;
+  }
+
+  async function guardarPersona(persona: string, comida: boolean, alcohol: boolean) {
+    try {
+      await apiRuta('/compras/persona', { nombre: yo(), persona, comida, alcohol });
+      await cargar();
+      pintarResumen();
+    } catch (e: any) {
+      aviso(e.message || 'No se pudo guardar.');
+      pintarResumen();
+    }
+  }
+
+  function prepararPersonas() {
+    $<HTMLFormElement>('agregar-persona').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const input = $<HTMLInputElement>('nueva-persona');
+      const v = input.value.trim();
+      if (!v) return;
+      input.value = '';
+      input.blur();
+      await guardarPersona(v, true, true);
+    });
   }
 
   // ---------- Arranque ----------
@@ -344,6 +456,7 @@ export function iniciar(cfg: Config) {
   }
 
   if (cfg.lugar) prepararGasto();
+  else prepararPersonas();
   $('acceso').addEventListener('submit', (ev) => {
     ev.preventDefault();
     codigo = $<HTMLInputElement>('codigo').value.trim().toLowerCase();

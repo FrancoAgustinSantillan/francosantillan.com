@@ -29,6 +29,22 @@ const config = { api: API, lugar: null, lugares };
     <p class="total-general">Total: <b id="total">$ 0</b></p>
     <p id="sin-gastos" class="ayuda">Todavía nadie cargó gastos. Se cargan desde la página de cada lugar.</p>
     <ul id="por-persona" class="gastos-lista"></ul>
+
+    <h2 class="subtitulo">División</h2>
+    <p class="ayuda">Cada gasto se reparte en partes iguales entre los que entran en esa parte: el alcohol solo entre los que toman.</p>
+    <div id="division-avisos"></div>
+    <ul id="division" class="gastos-lista division"></ul>
+    <h3 class="subtitulo">Quién le pasa a quién</h3>
+    <p id="sin-pases" class="ayuda">Todavía no hay nada para pasar.</p>
+    <ul id="pases" class="gastos-lista"></ul>
+
+    <h3 class="subtitulo">Quiénes entran en cada parte</h3>
+    <p id="personas-ayuda" class="ayuda"></p>
+    <ul id="personas" class="gastos-lista personas"></ul>
+    <form id="agregar-persona" class="fila" autocomplete="off" hidden>
+      <input id="nueva-persona" maxlength="40" placeholder="Nombre" aria-label="Sumar a alguien" />
+      <button type="submit" class="secundario">Sumar</button>
+    </form>
   </div>
 
   <script type="application/json" id="config" set:html={JSON.stringify(config)} />

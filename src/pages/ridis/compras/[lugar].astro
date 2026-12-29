@@ -46,6 +46,12 @@ const otros = lugares.filter((l) => l.id !== lugar.id);
             <input id="g-monto" inputmode="decimal" placeholder="45.000" />
           </div>
         </div>
+        <label id="tipo-label">¿Qué es?</label>
+        <div class="segmentos tipo" role="radiogroup" aria-labelledby="tipo-label">
+          <label class="segmento"><input type="radio" name="tipo" value="comida" checked /><span>Comida y todo lo demás</span></label>
+          <label class="segmento"><input type="radio" name="tipo" value="alcohol" /><span>Alcohol</span></label>
+        </div>
+        <p class="ayuda">El alcohol se divide solo entre los que toman. Si en un mismo ticket hay alcohol y otras cosas, cargalo en dos partes.</p>
         <label for="g-nota">Nota (opcional)</label>
         <input id="g-nota" maxlength="80" placeholder="Ej.: segundo ticket, o lo que faltó" />
         <div class="acciones"><button type="submit">Sumar gasto</button></div>

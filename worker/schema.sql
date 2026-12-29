@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS compras (
   grupo TEXT NOT NULL DEFAULT '',
   nombre TEXT NOT NULL,
   cantidad TEXT NOT NULL DEFAULT '',
+  detalle TEXT NOT NULL DEFAULT '',
   sabado INTEGER NOT NULL DEFAULT 0,
   orden INTEGER NOT NULL,
   hecho INTEGER NOT NULL DEFAULT 0,
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS compras (
 -- Si la tabla ya existía sin esas dos columnas:
 -- ALTER TABLE compras ADD COLUMN borrado INTEGER NOT NULL DEFAULT 0;
 -- ALTER TABLE compras ADD COLUMN editor TEXT NOT NULL DEFAULT '';
+-- ALTER TABLE compras ADD COLUMN detalle TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS gastos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -42,5 +44,16 @@ CREATE TABLE IF NOT EXISTS gastos (
   nombre TEXT NOT NULL,
   monto INTEGER NOT NULL,
   nota TEXT NOT NULL DEFAULT '',
+  tipo TEXT NOT NULL DEFAULT 'comida', -- comida (todo lo que no es alcohol) o alcohol
   creado TEXT NOT NULL
+);
+-- ALTER TABLE gastos ADD COLUMN tipo TEXT NOT NULL DEFAULT 'comida';
+
+-- Quiénes entran en cada parte de la división de gastos. Se carga aparte (no está en el repo).
+CREATE TABLE IF NOT EXISTS personas (
+  clave TEXT PRIMARY KEY,
+  nombre TEXT NOT NULL,
+  comida INTEGER NOT NULL DEFAULT 1,
+  alcohol INTEGER NOT NULL DEFAULT 1,
+  orden INTEGER NOT NULL DEFAULT 99
 );

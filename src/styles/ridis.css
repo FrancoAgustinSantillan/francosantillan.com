@@ -134,3 +134,17 @@ a.lugar:hover { border-color: var(--accent); }
 .campos-item { display: grid; grid-template-columns: 1fr 110px; gap: 8px; margin-bottom: 8px; }
 .agregar-item { display: grid; gap: 0; margin: 4px 0 8px; }
 .agregar-item button { justify-self: start; }
+.item .para { grid-column: 2 / 4; color: var(--muted); font-size: 0.84rem; }
+.item .para:empty { display: none; }
+.campos-item .para-input { grid-column: 1 / 3; }
+.tipo { display: grid; grid-template-columns: 1fr 1fr; max-width: 440px; }
+.tipo .segmento span { width: auto; padding: 0 8px; font-size: 0.92rem; text-align: center; }
+.division li { flex-wrap: wrap; }
+.division .detalle { flex-basis: 100%; order: 3; margin-top: -4px; }
+.monto.a-favor { color: var(--green); }
+.monto.en-contra { color: #c0392b; }
+.personas li { flex-wrap: wrap; align-items: center; }
+.personas li b { flex: 1; min-width: 90px; }
+label.check { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; font-size: 0.92rem; }
+label.check input { width: 18px; height: 18px; accent-color: var(--green); }
+#agregar-persona[hidden] { display: none; }
