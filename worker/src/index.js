@@ -13,7 +13,7 @@
 // GET  /compras/cambios -> registro de cambios a la lista y a la división (header X-Clave-Cambios = secret CLAVE_CAMBIOS)
 // POST /compras/persona -> quién entra en cada parte de la división y qué días está {persona, comida, alcohol, dias} (solo EDITORES)
 // El código se guarda como secret del Worker (CODIGO), no en el repo.
-// Acceso: solo desde la región de SOLO_REGION (var, ej. "AR-X" = Córdoba; vacía = sin filtro) y con un
+// Acceso: solo desde SOLO_REGION (lista, ej. "AR-X" = Córdoba, "AR" = Argentina; vacía = sin filtro) y con un
 // reintento: al segundo código o clave mal puesto, esa conexión queda bloqueada BLOQUEO_MIN minutos.
 // Si alguien llega con CODIGO_VIEJO se le avisa que cambió, sin contarlo como intento.
 
@@ -210,6 +210,12 @@ function ubicacion(req) {
   return { codigo: `${cf.country || '?'}-${cf.regionCode || '?'}`, nombre: cf.region || cf.country || 'un lugar desconocido' };
 }
 
+// SOLO_REGION es una lista separada por comas: "AR-X" es una región (Córdoba) y "AR" todo el país.
+function permitido(lista, codigo) {
+  return lista.split(',').map(x => x.trim().toUpperCase()).filter(Boolean)
+    .some(x => x === codigo || (x.length === 2 && codigo.startsWith(`${x}-`)));
+}
+
 // La IP no se guarda tal cual: solo un hash.
 async function huella(req, env) {
   const ip = req.headers.get('CF-Connecting-IP') || 'sin-ip';
@@ -308,8 +314,8 @@ export default {
 
     const donde = ubicacion(req);
     const lugar = { 'X-Ubicacion': donde.codigo };
-    if (env.SOLO_REGION && donde.codigo !== env.SOLO_REGION) {
-      return json({ error: `Esta página funciona solo desde Córdoba, y tu conexión aparece en ${donde.nombre}.`, motivo: 'ubicacion' }, 403, origin, lugar);
+    if (env.SOLO_REGION && !permitido(env.SOLO_REGION, donde.codigo)) {
+      return json({ error: `Esta página no funciona desde donde estás: tu conexión aparece en ${donde.nombre}.`, motivo: 'ubicacion' }, 403, origin, lugar);
     }
 
     const id = await huella(req, env);
