@@ -31,12 +31,18 @@ CREATE TABLE IF NOT EXISTS compras (
   quien TEXT NOT NULL DEFAULT '',
   actualizado TEXT NOT NULL DEFAULT '',
   borrado INTEGER NOT NULL DEFAULT 0,
-  editor TEXT NOT NULL DEFAULT ''
+  editor TEXT NOT NULL DEFAULT '',
+  llevo TEXT NOT NULL DEFAULT '',        -- quién lo lleva de casa
+  llevo_cant TEXT NOT NULL DEFAULT '',   -- cuánto lleva
+  llevo_todo INTEGER NOT NULL DEFAULT 1  -- 1: con eso alcanza; 0: hay que comprar el resto
 );
 -- Si la tabla ya existía sin esas dos columnas:
 -- ALTER TABLE compras ADD COLUMN borrado INTEGER NOT NULL DEFAULT 0;
 -- ALTER TABLE compras ADD COLUMN editor TEXT NOT NULL DEFAULT '';
 -- ALTER TABLE compras ADD COLUMN detalle TEXT NOT NULL DEFAULT '';
+-- ALTER TABLE compras ADD COLUMN llevo TEXT NOT NULL DEFAULT '';
+-- ALTER TABLE compras ADD COLUMN llevo_cant TEXT NOT NULL DEFAULT '';
+-- ALTER TABLE compras ADD COLUMN llevo_todo INTEGER NOT NULL DEFAULT 1;
 
 CREATE TABLE IF NOT EXISTS gastos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

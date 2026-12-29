@@ -25,6 +25,10 @@ const config = { api: API, lugar: null, lugares };
     <div id="yo" class="yo"></div>
     <ul id="lugares" class="barras lugares"></ul>
 
+    <h2 class="subtitulo">Lo que llevamos de casa</h2>
+    <p id="sin-casa" class="ayuda">Todavía nadie anotó nada. En la lista de cada lugar, tocá “Llevo de casa” en lo que vas a llevar.</p>
+    <ul id="de-casa" class="de-casa"></ul>
+
     <h2 class="subtitulo">Lo gastado</h2>
     <p class="total-general">Total: <b id="total">$ 0</b></p>
     <p id="sin-gastos" class="ayuda">Todavía nadie cargó gastos. Se cargan desde la página de cada lugar.</p>
@@ -46,6 +50,8 @@ const config = { api: API, lugar: null, lugares };
       <button type="submit" class="secundario">Sumar</button>
     </form>
   </div>
+
+  <p id="aviso" class="aviso" role="status" hidden></p>
 
   <script type="application/json" id="config" set:html={JSON.stringify(config)} />
   <script>

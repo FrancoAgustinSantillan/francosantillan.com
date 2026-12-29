@@ -127,10 +127,23 @@ a.lugar:hover { border-color: var(--accent); }
 }
 .yo { margin: 4px 0 14px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; }
 .yo label { margin-top: 0; }
-.compras li.editable { display: flex; align-items: center; gap: 8px; }
-.compras li.editable .item { flex: 1; }
-.editar { font-size: 0.85rem !important; }
+.compras li { display: flex; align-items: center; gap: 8px; }
+.compras li .item { flex: 1; }
+.botones-item { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.llevar, .editar { font-size: 0.85rem !important; white-space: nowrap; }
+.item .casa { grid-column: 2 / 4; color: var(--accent); font-size: 0.84rem; font-weight: 600; }
+.item .casa:empty { display: none; }
+.compras li.de-casa .nombre, .compras li.de-casa .cant { color: var(--muted); }
+.llevar-item { flex: 1; padding: 10px 0; }
+.llevar-item .llevar-titulo { margin: 0 0 4px; }
+.llevar-item label.check { margin: 10px 0; }
+.de-casa { list-style: none; padding: 0; margin: 12px 0 0; }
+.de-casa > li { padding: 10px 0; border-top: 1px solid var(--line); }
+.de-casa .cosas { list-style: none; padding: 0; margin: 4px 0 0; }
+.de-casa .cosas li { display: flex; gap: 10px; justify-content: space-between; padding: 3px 0; font-size: 0.94rem; }
+.de-casa .detalle { color: var(--muted); font-size: 0.85rem; text-align: right; }
 .editar-item, .agregar-item { padding: 10px 0; }
+.editar-item { flex: 1; }
 .campos-item { display: grid; grid-template-columns: 1fr 110px; gap: 8px; margin-bottom: 8px; }
 .agregar-item { display: grid; gap: 0; margin: 4px 0 8px; }
 .agregar-item button { justify-self: start; }

@@ -70,6 +70,11 @@ const config = { api: API, lugares: lugares.map((l) => ({ id: l.id, nombre: l.no
       const quien = el('b', {}, c.quien);
       if (c.accion === 'agregar') return [quien, ` agregó `, el('b', {}, conCant(c.despues)), ` en ${lugar(c.lugar)}`];
       if (c.accion === 'borrar-gasto') return [quien, ` borró un gasto de `, el('b', {}, c.antes.nombre), ` en ${lugar(c.lugar)}: $ ${Number(c.antes.monto).toLocaleString('es-AR')}${c.antes.nota ? ` (${c.antes.nota})` : ''}`];
+      if (c.accion === 'llevar') {
+        const d = c.despues;
+        return [quien, ` lleva de casa `, el('b', {}, d.cantidad ? `${d.item} (${d.cantidad})` : d.item), ` de ${lugar(c.lugar)}${d.alcanza ? '' : ', y falta comprar el resto'}${c.antes && c.antes.llevo !== d.llevo ? ` (antes lo llevaba ${c.antes.llevo})` : ''}`];
+      }
+      if (c.accion === 'no-llevar') return [quien, c.antes.llevo === c.quien ? ` ya no lleva ` : ` sacó que ${c.antes.llevo} lleva `, el('b', {}, c.antes.item), ` de ${lugar(c.lugar)}`];
       if (c.accion === 'quitar') return [quien, ` quitó `, el('b', {}, conCant(c.antes)), ` de ${lugar(c.lugar)}`];
       if (c.accion === 'persona') return [quien, c.antes ? ` cambió la división de ` : ` sumó a la división a `, el('b', {}, c.objeto)];
       return [quien, ` cambió `, el('b', {}, c.antes.nombre), ` en ${lugar(c.lugar)}`];
