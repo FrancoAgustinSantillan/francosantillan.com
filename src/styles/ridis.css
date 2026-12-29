@@ -195,40 +195,65 @@ label.check input { width: 18px; height: 18px; accent-color: var(--green); }
 .desplegable .contenido > .subtitulo:first-child, .desplegable .contenido > .ayuda:first-child { margin-top: 0; }
 #gastos, #casa, #mio, #quienes, #gastos-aca { scroll-margin-top: 12px; }
 
-/* Menú: barra abajo con el botón a la izquierda, y un panel que se despliega desde la izquierda */
-body.con-menu { --alto-barra: calc(64px + env(safe-area-inset-bottom)); padding-bottom: calc(var(--alto-barra) + 20px); }
-body.con-menu .aviso { bottom: calc(var(--alto-barra) + 12px); }
-body.menu-abierto { overflow: hidden; }
-.menu-barra {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; height: var(--alto-barra); box-sizing: border-box;
-  display: flex; gap: 8px; justify-content: flex-start; align-items: center;
-  padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line);
+/* Menú vertical a la izquierda (como el de ORA) */
+html.con-lateral { --lat-ancho: 56px; --lat-abierto: 264px; }
+@media (min-width: 900px) {
+  html.con-lateral { --lat-ancho: var(--lat-abierto); }
+  html.con-lateral.lat-contraido { --lat-ancho: 72px; }
 }
-.menu-boton { flex: 0 1 170px; white-space: nowrap; }
-a.menu-rapido {
-  flex: 0 1 120px; display: flex; align-items: center; justify-content: center; padding: 10px 14px; border-radius: 10px;
-  border: 1px solid var(--line); color: var(--fg); font-weight: 650; text-decoration: none; background: var(--surface);
+html.con-lateral body { padding-left: var(--lat-ancho); transition: padding-left 0.2s ease-out; }
+.lateral {
+  position: fixed; left: 0; top: 0; bottom: 0; z-index: 30; width: var(--lat-abierto); overflow: hidden;
+  background: #17362b; color: #f1f5ef; transition: width 0.2s ease-out; box-shadow: 1px 0 0 rgba(0, 0, 0, 0.08);
 }
-.menu-lateral {
-  position: fixed; left: 0; top: 0; bottom: var(--alto-barra); z-index: 27; width: min(340px, 86vw); overflow-y: auto;
-  background: var(--surface); color: var(--fg); border-radius: 0 18px 18px 0; box-shadow: 4px 0 24px rgba(0, 0, 0, 0.18);
-  transform: translateX(-105%); transition: transform 0.25s ease; overscroll-behavior: contain;
+html.lat-contraido .lateral { width: var(--lat-ancho); cursor: pointer; }
+.lat-int { height: 100%; display: flex; flex-direction: column; padding: 12px 0 14px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.lat-ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: #b9e8c6; }
+:where(.lateral) button { all: unset; box-sizing: border-box; cursor: pointer; }
+.lat-toggle { display: flex; align-items: center; gap: 12px; padding: 10px 18px; margin: 0 0 6px; color: #f1f5ef; font-weight: 700; }
+.lat-marca { font-size: 1.05rem; letter-spacing: 0.02em; }
+.lat-yo { margin: 0 16px 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); font-size: 0.85rem; color: rgba(241, 245, 239, 0.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lat-yo b { color: #f1f5ef; }
+.lat-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.lat-item {
+  display: flex; align-items: center; gap: 12px; margin: 0 8px; padding: 10px 10px; border-radius: 10px;
+  color: #f1f5ef; text-decoration: none; font-size: 0.95rem; font-weight: 500; white-space: nowrap; transition: background 0.15s;
 }
-body.menu-abierto .menu-lateral { transform: none; }
-.menu-fondo {
-  position: fixed; left: 0; right: 0; top: 0; bottom: var(--alto-barra); z-index: 26; background: rgba(0, 0, 0, 0.4);
-  opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+.lat-item:hover { background: rgba(185, 232, 198, 0.13); color: #f1f5ef; }
+.lat-item[aria-current='page'] { background: #d8f3dc; color: #17362b; font-weight: 650; }
+.lat-item[aria-current='page'] .lat-ico { color: #17362b; }
+.lat-item[hidden] { display: none; }
+.lat-label { overflow: hidden; text-overflow: ellipsis; }
+.lat-cuenta { margin-left: auto; padding-left: 8px; font-size: 0.8rem; color: rgba(241, 245, 239, 0.6); font-weight: 400; }
+.lat-item[aria-current='page'] .lat-cuenta { color: #2f5a47; }
+.lat-cuenta:empty { display: none; }
+.lat-fila { display: flex; align-items: center; }
+.lat-fila .lat-item { flex: 1; min-width: 0; margin-right: 0; }
+.lat-caret { display: grid; place-items: center; width: 34px; height: 38px; margin-right: 8px; border-radius: 10px; color: rgba(241, 245, 239, 0.75); }
+.lat-caret:hover { background: rgba(185, 232, 198, 0.13); }
+.lat-caret svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
+.lat-grupo.abierto .lat-caret svg { transform: rotate(180deg); }
+.lat-sub { display: none; flex-direction: column; gap: 2px; margin: 2px 0 4px; }
+.lat-grupo.abierto .lat-sub { display: flex; }
+.lat-subitem { padding: 8px 10px 8px 22px; font-size: 0.9rem; }
+.lat-punto { width: 6px; height: 6px; margin: 0 7px; border-radius: 50%; background: #b9e8c6; flex: none; }
+.lat-tuyo { margin-top: 8px; border: 1px solid rgba(185, 232, 198, 0.35); }
+.lat-contraer { display: flex; align-items: center; gap: 12px; margin: 12px 8px 0; padding: 10px; border-radius: 10px; color: rgba(241, 245, 239, 0.65); font-size: 0.9rem; }
+.lat-contraer:hover { background: rgba(185, 232, 198, 0.1); }
+.lateral :focus-visible { outline: 2px solid #b9e8c6; outline-offset: -2px; }
+
+/* Contraído: solo íconos; los textos quedan para lectores de pantalla */
+html.lat-contraido .lat-label, html.lat-contraido .lat-cuenta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+html.lat-contraido .lat-yo, html.lat-contraido .lat-caret, html.lat-contraido .lat-grupo .lat-sub, html.lat-contraido .lat-contraer { display: none; }
+html.lat-contraido .lat-item, html.lat-contraido .lat-toggle { justify-content: center; padding-left: 0; padding-right: 0; }
+html.lat-contraido .lat-fila .lat-item { margin-right: 8px; }
+
+/* En el celular, desplegado va por encima de la página, con un fondo oscuro detrás */
+.lat-fondo { position: fixed; inset: 0; z-index: 29; background: rgba(0, 0, 0, 0.4); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+@media (max-width: 899px) {
+  html.con-lateral:not(.lat-contraido) .lat-fondo { opacity: 1; pointer-events: auto; }
+  html.con-lateral:not(.lat-contraido) body { overflow: hidden; }
+  .lat-contraer { display: none; }
 }
-body.menu-abierto .menu-fondo { opacity: 1; pointer-events: auto; }
-@media (prefers-reduced-motion: reduce) { .menu-lateral, .menu-fondo { transition: none; } }
-.menu-contenido { padding: 14px 18px calc(18px + env(safe-area-inset-bottom)); }
-.menu-cabeza { display: flex; justify-content: space-between; align-items: center; font-size: 1.1rem; }
-.menu-yo { margin: 6px 0 4px; color: var(--muted); }
-.menu-grupo h3 { margin: 16px 0 4px; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.menu-grupo ul { list-style: none; margin: 0; padding: 0; }
-.menu-grupo a {
-  display: flex; justify-content: space-between; gap: 10px; padding: 11px 4px; border-top: 1px solid var(--line);
-  color: var(--fg); text-decoration: none; font-weight: 600;
-}
-.menu-grupo a .info { color: var(--muted); font-weight: 400; }
-.menu-grupo a[aria-current] { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .lateral, .lat-fondo, html.con-lateral body { transition: none; } }
+

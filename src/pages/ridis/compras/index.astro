@@ -1,5 +1,6 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import Lateral from '../../../components/ridis/Lateral.astro';
 import Escena from '../../../components/ridis/Escena.astro';
 import '../../../styles/ridis.css';
 import { API, lugares } from '../../../data/ridis';
@@ -7,6 +8,7 @@ import { API, lugares } from '../../../data/ridis';
 const config = { api: API, lugar: null, lugares };
 ---
 <Base title="Compras para las sierras" description="Lista de compras del viaje." noindex sinNav>
+  <Lateral />
   <Escena />
 
   <h1 class="titulo">Compras para las sierras</h1>

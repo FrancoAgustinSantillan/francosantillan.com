@@ -1,5 +1,6 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import Lateral from '../../../components/ridis/Lateral.astro';
 import Escena from '../../../components/ridis/Escena.astro';
 import '../../../styles/ridis.css';
 import { API, lugares, type Lugar } from '../../../data/ridis';
@@ -13,6 +14,7 @@ const config = { api: API, lugar: lugar.id, lugares };
 const otros = lugares.filter((l) => l.id !== lugar.id);
 ---
 <Base title={`${lugar.nombre}: compras para las sierras`} description="Lista de compras del viaje." noindex sinNav>
+  <Lateral />
   <Escena />
 
   <h1 class="titulo">{lugar.nombre}</h1>

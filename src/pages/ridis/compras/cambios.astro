@@ -1,11 +1,13 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import Lateral from '../../../components/ridis/Lateral.astro';
 import '../../../styles/ridis.css';
 import { API, lugares } from '../../../data/ridis';
 
 const config = { api: API, lugares: lugares.map((l) => ({ id: l.id, nombre: l.nombre })) };
 ---
 <Base title="Cambios a la lista de compras" description="Registro de cambios." noindex sinNav>
+  <Lateral />
   <h1 class="titulo">Cambios a la lista</h1>
   <p class="bajada">Quién cambió qué en la lista de compras y en la división, lo último arriba. Solo con la clave del registro.</p>
 

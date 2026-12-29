@@ -565,89 +565,27 @@ export function iniciar(cfg: Config) {
     });
   }
 
-  // ---------- Menú: siempre a mano abajo, con todos los lugares y secciones ----------
+  // ---------- Menú de la izquierda (Lateral.astro): acá se llenan las cuentas y lo que es solo para editores ----------
 
-  const CLAVE_REGISTRO = 'ridis-clave-cambios';
-  let menu: HTMLElement | null = null;
-  let boton: HTMLButtonElement | null = null;
-
-  // Panel que se despliega desde la izquierda; el mismo botón lo abre y lo cierra.
-  function abrirMenu() {
-    pintarMenu();
-    menu!.removeAttribute('inert');
-    document.body.classList.add('menu-abierto');
-    boton!.setAttribute('aria-expanded', 'true');
-    boton!.textContent = '✕  Cerrar';
-    menu!.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
-  }
-
-  function cerrarMenu() {
-    if (!menu || !document.body.classList.contains('menu-abierto')) return;
-    const adentro = menu.contains(document.activeElement);
-    document.body.classList.remove('menu-abierto');
-    menu.setAttribute('inert', '');
-    boton!.setAttribute('aria-expanded', 'false');
-    boton!.textContent = '☰  Menú';
-    if (adentro) boton!.focus({ preventScroll: true });
-  }
-
-  function armarMenu() {
-    if (menu) return;
-    menu = el('aside', { id: 'menu-lateral', class: 'menu-lateral', 'aria-label': 'Menú', inert: '' });
-    const fondo = el('div', { class: 'menu-fondo' });
-    fondo.addEventListener('click', cerrarMenu); // tocar afuera lo cierra
-    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') cerrarMenu(); });
-    boton = el('button', { type: 'button', class: 'menu-boton', 'aria-expanded': 'false', 'aria-controls': 'menu-lateral' }, '☰  Menú') as HTMLButtonElement;
-    boton.addEventListener('click', () => (document.body.classList.contains('menu-abierto') ? cerrarMenu() : abrirMenu()));
-    const barra = el('nav', { class: 'menu-barra', 'aria-label': 'Atajos' }, boton,
-      el('a', { class: 'menu-rapido', href: '/ridis/compras/#mio' }, 'Lo tuyo'),
-      // En un lugar, "Gastos" abre los de ese lugar (para sumar el ticket); en el resumen, la división.
-      el('a', { class: 'menu-rapido', href: cfg.lugar ? '#gastos-aca' : '/ridis/compras/#gastos' }, 'Gastos'));
-    document.body.append(fondo, menu, barra);
-    document.body.classList.add('con-menu');
-  }
-
-  function pintarMenu() {
-    const m = menu!;
-    const aca = location.pathname.replace(/\/?$/, '/');
-    const link = (href: string, texto: string, info = '') => {
-      const a = el('a', { href }, el('span', {}, texto), info ? el('span', { class: 'info' }, info) : '');
-      if (!href.includes('#') && href === aca) a.setAttribute('aria-current', 'page');
-      return el('li', {}, a);
+  function pintarLateral() {
+    const cuenta = (clave: string, texto: string) => {
+      const c = document.querySelector(`#lateral [data-cuenta="${clave}"]`);
+      if (c) c.textContent = texto;
     };
-    const grupo = (titulo: string, ...lis: HTMLElement[]) => el('div', { class: 'menu-grupo' }, el('h3', {}, titulo), el('ul', {}, ...lis));
+    const avance = (lista: Item[]) => `${lista.filter(listo).length}/${lista.length}`;
+    cuenta('todo', avance(items));
+    for (const l of cfg.lugares) cuenta(l.id, avance(items.filter((i) => i.lugar === l.id)));
+    cuenta('casa', String(items.filter((i) => i.llevo).length));
+    cuenta('gastos', plata(sumar(gastos)));
     const k = norm(yo());
-    const cerrar = el('button', { type: 'button', class: 'link' }, 'Cerrar');
-    cerrar.addEventListener('click', cerrarMenu);
-    const cambiar = el('button', { type: 'button', class: 'link' }, yo() ? 'Cambiar' : 'Poner tu nombre');
-    cambiar.addEventListener('click', () => {
-      cerrarMenu();
-      $('yo').dataset.cambiando = '1';
-      pintarYo();
-      $('yo').scrollIntoView({ block: 'center' });
-      $<HTMLInputElement>('yo-nombre').focus();
-    });
-    const mias = k ? items.filter((i) => (i.llevo && norm(i.llevo) === k) || (i.hecho && norm(i.quien) === k)).length : 0;
-    const grupos = [
-      grupo('Vos',
-        link('/ridis/compras/#mio', 'Lo tuyo', k ? (mias === 1 ? '1 cosa' : `${mias} cosas`) : ''),
-        ...(cfg.lugar ? [link('#gastos-aca', `Sumar un gasto en ${nombreLugar(cfg.lugar)}`)] : [])),
-      grupo('Lugares', ...cfg.lugares.map((l) => {
-        const suyos = items.filter((i) => i.lugar === l.id);
-        return link(`/ridis/compras/${l.id}/`, l.nombre, `${suyos.filter(listo).length}/${suyos.length}`);
-      })),
-      grupo('Entre todos',
-        link('/ridis/compras/', 'Resumen'),
-        link('/ridis/compras/#casa', 'Lo que llevamos de casa', String(items.filter((i) => i.llevo).length)),
-        link('/ridis/compras/#gastos', 'Gastos y división', plata(sumar(gastos))),
-        ...(puedeEditar ? [link('/ridis/compras/#quienes', 'Quiénes entran y qué días')] : []),
-        ...(localStorage.getItem(CLAVE_REGISTRO) ? [link('/ridis/compras/cambios/', 'Registro de cambios')] : [])),
-      grupo('Otras páginas del viaje', link('/ridis/', 'Votación de comidas'), link('/ridis/bebidas/', 'Bebidas')),
-    ];
-    m.replaceChildren(el('div', { class: 'menu-contenido' },
-      el('div', { class: 'menu-cabeza' }, el('b', {}, 'Menú'), cerrar),
-      el('p', { class: 'menu-yo' }, yo() ? 'Estás como ' : 'Todavía no pusiste tu nombre. ', yo() ? el('b', {}, yo()) : '', ' ', cambiar),
-      ...grupos));
+    cuenta('tuyo', k ? String(items.filter((i) => (i.llevo && norm(i.llevo) === k) || (i.hecho && norm(i.quien) === k)).length) : '');
+    const editor = document.querySelector<HTMLElement>('#lateral [data-solo-editor]');
+    if (editor) editor.hidden = !puedeEditar;
+    const yoLat = document.querySelector<HTMLElement>('#lateral .lat-yo');
+    if (yoLat) {
+      yoLat.hidden = !yo();
+      yoLat.querySelector('b')!.textContent = yo();
+    }
   }
 
   // Ir a una sección de esta misma página: la abre si es un desplegable.
@@ -662,7 +600,6 @@ export function iniciar(cfg: Config) {
   document.addEventListener('click', (ev) => {
     const a = (ev.target as HTMLElement).closest?.('a');
     if (!a) return;
-    cerrarMenu();
     const url = new URL(a.href);
     if (url.pathname === location.pathname && url.hash) {
       ev.preventDefault();
@@ -673,7 +610,11 @@ export function iniciar(cfg: Config) {
 
   // ---------- Arranque ----------
 
-  const pintar = () => (cfg.lugar ? pintarLista() : pintarResumen());
+  const pintar = () => {
+    if (cfg.lugar) pintarLista();
+    else pintarResumen();
+    pintarLateral();
+  };
 
   async function refrescar(forzar = false) {
     if ((ocupado && !forzar) || document.hidden || !codigo) return;
@@ -696,7 +637,6 @@ export function iniciar(cfg: Config) {
       $('app').hidden = false;
       pintar();
       pintarYo();
-      armarMenu();
       if (location.hash) irA(location.hash); // venía de un link del menú
       setInterval(refrescar, 10000);
       document.addEventListener('visibilitychange', () => refrescar());

@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import Lateral from '../components/ridis/Lateral.astro';
 import Escena from '../components/ridis/Escena.astro';
 import '../styles/ridis.css';
 import { API, dias, fija, principales, desayunos, aptitudes, type Comida } from '../data/ridis';
@@ -15,6 +16,7 @@ const config = {
 };
 ---
 <Base title="Comidas en las sierras" description="Votación de comidas para el viaje." noindex sinNav>
+  <Lateral />
   <Escena />
 
   <h1 class="titulo">Comidas en las sierras</h1>

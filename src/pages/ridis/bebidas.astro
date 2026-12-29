@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Lateral from '../../components/ridis/Lateral.astro';
 import Escena from '../../components/ridis/Escena.astro';
 import '../../styles/ridis.css';
 import { API, niveles, conAlcohol, sinAlcohol, infusiones, type Bebida } from '../../data/ridis';
@@ -17,6 +18,7 @@ const config = {
 
 ---
 <Base title="Bebidas en las sierras" description="Votación de bebidas para el viaje." noindex sinNav>
+  <Lateral />
   <Escena />
 
   <h1 class="titulo">Bebidas en las sierras</h1>
