@@ -318,8 +318,7 @@ export function iniciar(cfg: Config) {
 
   function prepararGasto() {
     const form = $<HTMLFormElement>('gasto');
-    const yo = localStorage.getItem(CLAVE_NOMBRE);
-    if (yo) $<HTMLInputElement>('g-nombre').value = yo;
+    if (yo()) $<HTMLInputElement>('g-nombre').value = yo();
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const err = $('gasto-error');
