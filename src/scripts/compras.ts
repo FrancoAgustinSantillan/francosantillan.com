@@ -299,7 +299,6 @@ export function iniciar(cfg: Config) {
 
   function pintarResumen() {
     progreso(items);
-    $('ver-cambios').hidden = !puedeEditar;
     const ul = $('lugares');
     ul.replaceChildren();
     for (const l of cfg.lugares) {

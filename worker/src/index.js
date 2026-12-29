@@ -10,7 +10,7 @@
 // POST /compras/editar  -> cambia nombre o cantidad de un ítem (solo EDITORES)
 // POST /compras/agregar -> agrega un ítem (solo EDITORES)
 // POST /compras/quitar  -> oculta un ítem (solo EDITORES); queda en la base por si hay que volverlo
-// GET  /compras/cambios -> registro de cambios a la lista y a la división (solo EDITORES)
+// GET  /compras/cambios -> registro de cambios a la lista y a la división (header X-Clave-Cambios = secret CLAVE_CAMBIOS)
 // POST /compras/persona -> quién entra en cada parte de la división y qué días está {persona, comida, alcohol, dias} (solo EDITORES)
 // El código se guarda como secret del Worker (CODIGO), no en el repo.
 
@@ -49,7 +49,8 @@ function registro(env, quien, accion, objeto, lugar, antes, despues) {
 
 async function compras(req, env, ruta, origin, url) {
   if (ruta === '/compras/cambios' && req.method === 'GET') {
-    if (!esEditor(env, limpiar(url.searchParams.get('yo'), 40))) return json({ error: 'solo quien edita la lista puede ver los cambios' }, 403, origin);
+    const claveCambios = req.headers.get('X-Clave-Cambios') || '';
+    if (!env.CLAVE_CAMBIOS || claveCambios !== env.CLAVE_CAMBIOS) return json({ error: 'clave incorrecta' }, 403, origin);
     const { results } = await env.DB.prepare('SELECT id, quien, accion, objeto, lugar, antes, despues, creado FROM cambios ORDER BY creado DESC, id DESC LIMIT 500').all();
     const cambios = results.map((c) => ({ ...c, antes: c.antes ? JSON.parse(c.antes) : null, despues: c.despues ? JSON.parse(c.despues) : null }));
     return json({ cambios }, 200, origin);
@@ -173,7 +174,7 @@ function cors(origin) {
   const h = { Vary: 'Origin' };
   if (ORIGENES.includes(origin)) {
     h['Access-Control-Allow-Origin'] = origin;
-    h['Access-Control-Allow-Headers'] = 'Content-Type, X-Codigo';
+    h['Access-Control-Allow-Headers'] = 'Content-Type, X-Codigo, X-Clave-Cambios';
     h['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
     h['Access-Control-Max-Age'] = '86400';
   }

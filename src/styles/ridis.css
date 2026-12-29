@@ -150,7 +150,6 @@ label.check input { width: 18px; height: 18px; accent-color: var(--green); }
 #agregar-persona[hidden] { display: none; }
 .personas .dias { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; padding-left: 2px; }
 .check.dia { font-size: 0.85rem; color: var(--muted); }
-#ver-cambios[hidden] { display: none; }
 .filtro { margin: 8px 0 16px; }
 .filtro label.en-linea { margin: 0; }
 .filtro select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
