@@ -170,3 +170,12 @@ label.check input { width: 18px; height: 18px; accent-color: var(--green); }
 .cambios li { padding: 10px 0; border-top: 1px solid var(--line); }
 .cambios .cuando { color: var(--muted); font-size: 0.82rem; }
 .cambios .linea { font-size: 0.92rem; margin-top: 2px; }
+.yo .ver-mio { margin-left: 12px; font-size: 0.92rem; }
+.mio { margin: 8px 0 4px; padding: 4px 16px 14px; border: 1.5px solid var(--accent); border-radius: 12px; background: var(--surface); }
+.mio[hidden] { display: none; }
+.mio h3.subtitulo { margin-top: 18px; }
+.mio-lugar { margin: 10px 0 2px; font-weight: 650; font-size: 0.92rem; }
+.mio .cosas, .de-casa .cosas { list-style: none; padding: 0; margin: 4px 0 0; }
+.mio .cosas li { display: flex; gap: 10px; justify-content: space-between; padding: 4px 0; border-top: 1px solid var(--line); font-size: 0.94rem; }
+.mio .cosas .detalle { color: var(--muted); font-size: 0.85rem; text-align: right; }
+.mio .cosas li.total { font-weight: 650; }

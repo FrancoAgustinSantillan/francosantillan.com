@@ -69,6 +69,7 @@ export function iniciar(cfg: Config) {
       const cambiar = el('button', { type: 'button', class: 'link' }, 'Cambiar');
       cambiar.addEventListener('click', () => { caja.dataset.cambiando = '1'; pintarYo(); });
       caja.append(el('span', {}, 'Estás como ', el('b', {}, nombre), puedeEditar ? ' · podés editar la lista' : ''), ' ', cambiar);
+      caja.append(el('a', { class: 'ver-mio', href: '/ridis/compras/#mio' }, 'Ver lo tuyo'));
       return;
     }
     const input = el('input', { id: 'yo-nombre', maxlength: '40', autocomplete: 'given-name', placeholder: 'Tu nombre' }) as HTMLInputElement;
@@ -389,8 +390,52 @@ export function iniciar(cfg: Config) {
       pp.append(el('li', {}, el('span', {}, el('b', {}, nombre), ` · ${lugaresSuyos.join(', ')}`), el('span', { class: 'monto' }, plata(monto))));
     }
     $('sin-gastos').hidden = gastos.length > 0;
+    pintarMio();
     pintarCasa();
     pintarDivision();
+  }
+
+  // Lo de quien está usando la página: lo que tachó, lo que lleva de casa y lo que pagó.
+  function pintarMio() {
+    const caja = $('mio');
+    const nombre = yo();
+    caja.hidden = !nombre;
+    if (!nombre) return;
+    const k = norm(nombre);
+    $('mio-titulo').textContent = `Lo tuyo, ${nombre}`;
+    const contenido = $('mio-contenido');
+    contenido.replaceChildren();
+    const lleva = items.filter((i) => i.llevo && norm(i.llevo) === k);
+    const compro = items.filter((i) => i.hecho && i.quien && norm(i.quien) === k);
+    const pago = gastos.filter((g) => norm(g.nombre) === k);
+
+    const bloque = (titulo: string, lista: Item[], vacio: string, linea: (i: Item) => (string | Node)[]) => {
+      contenido.append(el('h3', { class: 'subtitulo' }, `${titulo} (${lista.length})`));
+      if (!lista.length) return contenido.append(el('p', { class: 'ayuda' }, vacio));
+      for (const l of cfg.lugares) {
+        const deAca = lista.filter((i) => i.lugar === l.id);
+        if (!deAca.length) continue;
+        const ul = el('ul', { class: 'cosas' });
+        for (const i of deAca) ul.append(el('li', {}, ...linea(i)));
+        contenido.append(el('p', { class: 'mio-lugar' }, el('a', { href: `/ridis/compras/${l.id}/` }, l.nombre)), ul);
+      }
+    };
+    bloque('Lo que llevás de casa', lleva, 'No anotaste nada para llevar. Se anota con “Llevo de casa” en la lista de cada lugar.', (i) => [
+      el('span', {}, i.nombre),
+      el('span', { class: 'detalle' }, [i.llevo_cant, i.llevo_todo ? '' : 'falta comprar el resto'].filter(Boolean).join(' · ')),
+    ]);
+    bloque('Lo que tachaste como comprado', compro, 'Todavía no tachaste nada.', (i) => [
+      el('span', {}, i.nombre),
+      el('span', { class: 'detalle' }, i.cantidad),
+    ]);
+    contenido.append(el('h3', { class: 'subtitulo' }, 'Lo que pagaste'));
+    if (!pago.length) contenido.append(el('p', { class: 'ayuda' }, 'Todavía no cargaste gastos.'));
+    else {
+      const ul = el('ul', { class: 'cosas' });
+      for (const g of pago) ul.append(el('li', {}, el('span', {}, nombreLugar(g.lugar), g.nota ? ` · ${g.nota}` : ''), el('span', { class: 'monto' }, plata(g.monto))));
+      ul.append(el('li', { class: 'total' }, el('span', {}, 'Total'), el('span', { class: 'monto' }, plata(sumar(pago)))));
+      contenido.append(ul);
+    }
   }
 
   // Qué lleva cada uno de su casa.
@@ -544,6 +589,7 @@ export function iniciar(cfg: Config) {
       $('app').hidden = false;
       pintar();
       pintarYo();
+      if (!cfg.lugar && location.hash === '#mio' && yo()) $('mio').scrollIntoView(); // venía de "Ver lo tuyo"
       setInterval(refrescar, 10000);
       document.addEventListener('visibilitychange', () => refrescar());
     } catch (e: any) {
