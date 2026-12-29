@@ -21,16 +21,50 @@ export function iniciar(cfg: Config) {
   let items: Item[] = [];
   let gastos: Gasto[] = [];
   let ocupado = false;
-  let armado = false;
-  const api = crearApi(cfg.api, '/compras', () => codigo);
+  let firma = '';
+  let puedeEditar = false;
+  let editando = false; // mientras se edita un ítem no se rearma la lista
+  let vuelta = 0; // descarta respuestas viejas que llegan después de un cambio
+  const yo = () => localStorage.getItem(CLAVE_NOMBRE) || '';
   const { avanzar } = crearCamino();
   const nombreLugar = (id: string) => cfg.lugares.find((l) => l.id === id)?.nombre ?? id;
   const sumar = (gs: Gasto[]) => gs.reduce((t, g) => t + g.monto, 0);
 
   async function cargar() {
-    const data = await api('GET');
+    const mia = ++vuelta;
+    const data = await crearApi(cfg.api, `/compras?yo=${encodeURIComponent(yo())}`, () => codigo)('GET');
+    if (mia !== vuelta) return;
     items = data.items;
     gastos = data.gastos;
+    puedeEditar = !!data.editor;
+  }
+
+  // Quién sos: para anotar quién tachó y quién pagó.
+  function pintarYo() {
+    const caja = $('yo');
+    caja.replaceChildren();
+    const nombre = yo();
+    if (nombre && !caja.dataset.cambiando) {
+      const cambiar = el('button', { type: 'button', class: 'link' }, 'Cambiar');
+      cambiar.addEventListener('click', () => { caja.dataset.cambiando = '1'; pintarYo(); });
+      caja.append(el('span', {}, 'Estás como ', el('b', {}, nombre), puedeEditar ? ' · podés editar la lista' : ''), ' ', cambiar);
+      return;
+    }
+    const input = el('input', { id: 'yo-nombre', maxlength: '40', autocomplete: 'given-name', placeholder: 'Tu nombre' }) as HTMLInputElement;
+    input.value = nombre;
+    const ok = el('button', { type: 'submit' }, 'Listo');
+    const form = el('form', { class: 'fila' }, input, ok);
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const v = input.value.trim();
+      if (!v) return;
+      localStorage.setItem(CLAVE_NOMBRE, v);
+      delete caja.dataset.cambiando;
+      if (cfg.lugar) $<HTMLInputElement>('g-nombre').value = v;
+      await refrescar(true);
+      pintarYo();
+    });
+    caja.append(el('label', { for: 'yo-nombre' }, '¿Quién sos?'), form);
   }
 
   function progreso(lista: Item[]) {
@@ -43,31 +77,104 @@ export function iniciar(cfg: Config) {
 
   // ---------- Página de un lugar ----------
 
+  function filaItem(i: Item) {
+    const caja = el('input', { type: 'checkbox', 'data-id': i.id }) as HTMLInputElement;
+    caja.addEventListener('change', () => tachar(i.id, caja.checked));
+    const nombre = el('span', { class: 'nombre' }, i.nombre);
+    if (i.sabado) nombre.append(' ', el('span', { class: 'badge confirmar', title: 'Se puede comprar el sábado 2 en el pueblo' }, 'sábado'));
+    const li = el('li', { 'data-id': i.id },
+      el('label', { class: 'item' }, caja, nombre, el('span', { class: 'cant' }, i.cantidad), el('span', { class: 'quien' })),
+    );
+    if (puedeEditar) {
+      const editar = el('button', { type: 'button', class: 'link editar', 'aria-label': `Editar ${i.nombre}` }, 'Editar');
+      editar.addEventListener('click', () => formEditar(li, i));
+      li.classList.add('editable');
+      li.append(editar);
+    }
+    return li;
+  }
+
+  function campos(item = '', cantidad = '') {
+    const nombre = el('input', { maxlength: '80', placeholder: 'Qué comprar', 'aria-label': 'Qué comprar' }) as HTMLInputElement;
+    const cant = el('input', { maxlength: '30', placeholder: 'Cantidad', 'aria-label': 'Cantidad', class: 'cant-input' }) as HTMLInputElement;
+    nombre.value = item;
+    cant.value = cantidad;
+    return { nombre, cant };
+  }
+
+  function formEditar(li: HTMLElement, i: Item) {
+    editando = true;
+    const { nombre, cant } = campos(i.nombre, i.cantidad);
+    const guardar = el('button', { type: 'submit' }, 'Guardar');
+    const quitar = el('button', { type: 'button', class: 'secundario' }, 'Quitar');
+    const cancelar = el('button', { type: 'button', class: 'link' }, 'Cancelar');
+    const form = el('form', { class: 'editar-item' }, el('div', { class: 'campos-item' }, nombre, cant), el('div', { class: 'fila' }, guardar, quitar, cancelar));
+    li.replaceChildren(form);
+    nombre.focus();
+    const salir = () => { editando = false; firma = ''; pintarLista(); };
+    cancelar.addEventListener('click', salir);
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!nombre.value.trim()) return aviso('Poné qué comprar, o tocá Quitar.');
+      await cambio('/compras/editar', { id: i.id, item: nombre.value, cantidad: cant.value }, salir);
+    });
+    quitar.addEventListener('click', async () => {
+      if (!confirm(`¿Quitar “${i.nombre}” de la lista?`)) return;
+      await cambio('/compras/quitar', { id: i.id }, salir);
+    });
+  }
+
+  function formAgregar(grupo: string) {
+    const { nombre, cant } = campos();
+    const form = el('form', { class: 'agregar-item' }, el('div', { class: 'campos-item' }, nombre, cant), el('button', { type: 'submit', class: 'secundario' }, grupo ? `Agregar a ${grupo}` : 'Agregar'));
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!nombre.value.trim()) return aviso('Poné qué comprar.');
+      await cambio('/compras/agregar', { lugar: cfg.lugar, grupo, item: nombre.value, cantidad: cant.value }, () => {
+        nombre.value = cant.value = '';
+        nombre.blur();
+        cant.blur();
+        firma = '';
+        pintarLista();
+      });
+    });
+    return form;
+  }
+
+  async function cambio(ruta: string, body: Record<string, unknown>, despues: () => void) {
+    try {
+      await apiRuta(ruta, { ...body, nombre: yo() });
+      await cargar();
+      despues();
+    } catch (e: any) {
+      aviso(e.message || 'No se pudo guardar.');
+    }
+  }
+
   function armarLista() {
     const contenedor = $('lista');
     contenedor.replaceChildren();
     const mios = items.filter((i) => i.lugar === cfg.lugar);
     const grupos = [...new Set(mios.map((i) => i.grupo))];
+    if (!grupos.length) grupos.push('');
     for (const g of grupos) {
       if (g) contenedor.append(el('h2', { class: 'grupo-compra' }, g));
       const ul = el('ul', { class: 'compras' });
-      for (const i of mios.filter((x) => x.grupo === g)) {
-        const caja = el('input', { type: 'checkbox', 'data-id': i.id }) as HTMLInputElement;
-        caja.addEventListener('change', () => tachar(i.id, caja.checked));
-        const nombre = el('span', { class: 'nombre' }, i.nombre);
-        if (i.sabado) nombre.append(' ', el('span', { class: 'badge confirmar', title: 'Se puede comprar el sábado 2 en el pueblo' }, 'sábado'));
-        ul.append(el('li', { 'data-id': i.id },
-          el('label', { class: 'item' }, caja, nombre, el('span', { class: 'cant' }, i.cantidad), el('span', { class: 'quien' })),
-        ));
-      }
+      for (const i of mios.filter((x) => x.grupo === g)) ul.append(filaItem(i));
       contenedor.append(ul);
+      if (puedeEditar) contenedor.append(formAgregar(g));
     }
     if (mios.some((i) => i.sabado)) contenedor.append(el('p', { class: 'ayuda' }, 'Lo marcado “sábado” se puede comprar el sábado 2 en el pueblo, si no se consigue antes. El 1 de enero está todo cerrado.'));
-    armado = true;
   }
 
   function pintarLista() {
-    if (!armado) armarLista();
+    // Se rearma solo si cambió la lista (o quién puede editar); si no, se actualiza lo tachado.
+    const nueva = JSON.stringify([puedeEditar, items.filter((i) => i.lugar === cfg.lugar).map((i) => [i.id, i.nombre, i.cantidad])]);
+    const escribiendo = [...document.querySelectorAll<HTMLInputElement>('.agregar-item input')].some((i) => i.value || i === document.activeElement);
+    if (nueva !== firma && !editando && !escribiendo) {
+      armarLista();
+      firma = nueva;
+    }
     for (const i of items.filter((x) => x.lugar === cfg.lugar)) {
       const li = document.querySelector<HTMLElement>(`li[data-id="${i.id}"]`);
       if (!li) continue;
@@ -100,7 +207,7 @@ export function iniciar(cfg: Config) {
   async function tachar(id: string, hecho: boolean) {
     const item = items.find((i) => i.id === id)!;
     const antes = { hecho: item.hecho, quien: item.quien };
-    const nombre = localStorage.getItem(CLAVE_NOMBRE) || $<HTMLInputElement>('g-nombre').value.trim();
+    const nombre = yo() || $<HTMLInputElement>('g-nombre').value.trim();
     item.hecho = hecho ? 1 : 0;
     item.quien = hecho ? nombre : '';
     pintarLista();
@@ -206,8 +313,8 @@ export function iniciar(cfg: Config) {
 
   const pintar = () => (cfg.lugar ? pintarLista() : pintarResumen());
 
-  async function refrescar() {
-    if (ocupado || document.hidden || !codigo) return;
+  async function refrescar(forzar = false) {
+    if ((ocupado && !forzar) || document.hidden || !codigo) return;
     ocupado = true;
     try {
       await cargar();
@@ -226,8 +333,9 @@ export function iniciar(cfg: Config) {
       $('acceso').hidden = true;
       $('app').hidden = false;
       pintar();
+      pintarYo();
       setInterval(refrescar, 10000);
-      document.addEventListener('visibilitychange', refrescar);
+      document.addEventListener('visibilitychange', () => refrescar());
     } catch (e: any) {
       localStorage.removeItem(CLAVE_CODIGO);
       $('acceso').hidden = false;

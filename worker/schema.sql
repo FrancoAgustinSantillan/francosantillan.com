@@ -28,8 +28,13 @@ CREATE TABLE IF NOT EXISTS compras (
   orden INTEGER NOT NULL,
   hecho INTEGER NOT NULL DEFAULT 0,
   quien TEXT NOT NULL DEFAULT '',
-  actualizado TEXT NOT NULL DEFAULT ''
+  actualizado TEXT NOT NULL DEFAULT '',
+  borrado INTEGER NOT NULL DEFAULT 0,
+  editor TEXT NOT NULL DEFAULT ''
 );
+-- Si la tabla ya existía sin esas dos columnas:
+-- ALTER TABLE compras ADD COLUMN borrado INTEGER NOT NULL DEFAULT 0;
+-- ALTER TABLE compras ADD COLUMN editor TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS gastos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
