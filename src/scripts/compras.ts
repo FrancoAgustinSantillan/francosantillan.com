@@ -568,20 +568,42 @@ export function iniciar(cfg: Config) {
   // ---------- Menú: siempre a mano abajo, con todos los lugares y secciones ----------
 
   const CLAVE_REGISTRO = 'ridis-clave-cambios';
-  let menu: HTMLDialogElement | null = null;
+  let menu: HTMLElement | null = null;
+  let boton: HTMLButtonElement | null = null;
+
+  // Panel que se despliega desde la izquierda; el mismo botón lo abre y lo cierra.
+  function abrirMenu() {
+    pintarMenu();
+    menu!.removeAttribute('inert');
+    document.body.classList.add('menu-abierto');
+    boton!.setAttribute('aria-expanded', 'true');
+    boton!.textContent = '✕  Cerrar';
+    menu!.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+  }
+
+  function cerrarMenu() {
+    if (!menu || !document.body.classList.contains('menu-abierto')) return;
+    const adentro = menu.contains(document.activeElement);
+    document.body.classList.remove('menu-abierto');
+    menu.setAttribute('inert', '');
+    boton!.setAttribute('aria-expanded', 'false');
+    boton!.textContent = '☰  Menú';
+    if (adentro) boton!.focus({ preventScroll: true });
+  }
 
   function armarMenu() {
     if (menu) return;
-    menu = el('dialog', { class: 'menu-panel', 'aria-label': 'Menú' }) as HTMLDialogElement;
-    // Tocar fuera del panel lo cierra.
-    menu.addEventListener('click', (ev) => { if (ev.target === menu) menu!.close(); });
-    const abrir = el('button', { type: 'button', class: 'menu-boton', 'aria-haspopup': 'dialog' }, '☰  Menú');
-    abrir.addEventListener('click', () => { pintarMenu(); menu!.showModal(); });
-    const barra = el('nav', { class: 'menu-barra', 'aria-label': 'Atajos' }, abrir,
+    menu = el('aside', { id: 'menu-lateral', class: 'menu-lateral', 'aria-label': 'Menú', inert: '' });
+    const fondo = el('div', { class: 'menu-fondo' });
+    fondo.addEventListener('click', cerrarMenu); // tocar afuera lo cierra
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') cerrarMenu(); });
+    boton = el('button', { type: 'button', class: 'menu-boton', 'aria-expanded': 'false', 'aria-controls': 'menu-lateral' }, '☰  Menú') as HTMLButtonElement;
+    boton.addEventListener('click', () => (document.body.classList.contains('menu-abierto') ? cerrarMenu() : abrirMenu()));
+    const barra = el('nav', { class: 'menu-barra', 'aria-label': 'Atajos' }, boton,
       el('a', { class: 'menu-rapido', href: '/ridis/compras/#mio' }, 'Lo tuyo'),
       // En un lugar, "Gastos" abre los de ese lugar (para sumar el ticket); en el resumen, la división.
       el('a', { class: 'menu-rapido', href: cfg.lugar ? '#gastos-aca' : '/ridis/compras/#gastos' }, 'Gastos'));
-    document.body.append(barra, menu);
+    document.body.append(fondo, menu, barra);
     document.body.classList.add('con-menu');
   }
 
@@ -596,10 +618,10 @@ export function iniciar(cfg: Config) {
     const grupo = (titulo: string, ...lis: HTMLElement[]) => el('div', { class: 'menu-grupo' }, el('h3', {}, titulo), el('ul', {}, ...lis));
     const k = norm(yo());
     const cerrar = el('button', { type: 'button', class: 'link' }, 'Cerrar');
-    cerrar.addEventListener('click', () => m.close());
+    cerrar.addEventListener('click', cerrarMenu);
     const cambiar = el('button', { type: 'button', class: 'link' }, yo() ? 'Cambiar' : 'Poner tu nombre');
     cambiar.addEventListener('click', () => {
-      m.close();
+      cerrarMenu();
       $('yo').dataset.cambiando = '1';
       pintarYo();
       $('yo').scrollIntoView({ block: 'center' });
@@ -640,7 +662,7 @@ export function iniciar(cfg: Config) {
   document.addEventListener('click', (ev) => {
     const a = (ev.target as HTMLElement).closest?.('a');
     if (!a) return;
-    menu?.close();
+    cerrarMenu();
     const url = new URL(a.href);
     if (url.pathname === location.pathname && url.hash) {
       ev.preventDefault();
