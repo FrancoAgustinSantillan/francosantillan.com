@@ -4,6 +4,7 @@ import { $, el, norm, crearApi, crearCamino, textoAcceso, CLAVE_CODIGO, CLAVE_NO
 type Item = {
   id: string; lugar: string; grupo: string; nombre: string; cantidad: string; detalle: string; sabado: number; hecho: number; quien: string;
   llevos: Llevo[]; // quiénes lo llevan de casa (pueden ser varios)
+  compra: string; // quién se anotó para comprarlo; tachar (hecho) es cuando ya lo compró
 };
 // cant: cuánto lleva, si la cantidad de la lista es un número ("3", "1,5 kg"); si no, texto libre y alcanza.
 type Llevo = { item: string; quien: string; cant: number | null; texto: string; alcanza: number };
@@ -147,9 +148,17 @@ export function iniciar(cfg: Config) {
     if (i.sabado) nombre.append(' ', el('span', { class: 'badge confirmar', title: 'Se puede comprar el sábado 2 en el pueblo' }, 'sábado'));
     const li = el('li', { 'data-id': i.id },
       el('label', { class: 'item' }, caja, nombre, el('span', { class: 'cant' }, i.cantidad), el('span', { class: 'para' }, i.detalle),
-        el('span', { class: 'casa' }), el('span', { class: 'quien' })),
+        el('span', { class: 'casa' }), el('span', { class: 'compra' }), el('span', { class: 'quien' })),
     );
     const botones = el('div', { class: 'botones-item' });
+    // "Lo compro yo": anotarse para comprarlo, sin tacharlo todavía.
+    const compraMia = !!i.compra && norm(i.compra) === norm(yo());
+    if (!i.hecho && !cobertura(i).cubierto && (!i.compra || compraMia || puedeEditar) && cfg.lugar !== 'casa') {
+      const texto = !i.compra ? 'Lo compro yo' : compraMia ? 'No lo compro' : 'Sacar quién compra';
+      const comprar = el('button', { type: 'button', class: 'link comprar', 'aria-label': `${texto}: ${i.nombre}` }, texto);
+      comprar.addEventListener('click', () => anotarCompra(i));
+      botones.append(comprar);
+    }
     // Se puede anotar cualquiera mientras falte; cada uno cambia lo suyo, y quien edita la lista, lo de todos.
     const mio = i.llevos.find((l) => norm(l.quien) === norm(yo()));
     if (mio || !cobertura(i).cubierto || (puedeEditar && i.llevos.length)) {
@@ -165,6 +174,12 @@ export function iniciar(cfg: Config) {
     }
     if (botones.childElementCount) li.append(botones);
     return li;
+  }
+
+  async function anotarCompra(i: Item) {
+    if (!yo()) return aviso('Primero poné tu nombre arriba.');
+    if (i.compra && norm(i.compra) !== norm(yo()) && !confirm(`¿Sacar que ${i.compra} compra ${i.nombre}?`)) return;
+    await cambio('/compras/comprar', { id: i.id, compro: !i.compra }, () => { firma = ''; pintarLista(); });
   }
 
   function formLlevar(li: HTMLElement, i: Item) {
@@ -319,7 +334,7 @@ export function iniciar(cfg: Config) {
 
   function pintarLista() {
     // Se rearma solo si cambió la lista (o quién puede editar); si no, se actualiza lo tachado.
-    const nueva = JSON.stringify([puedeEditar, yo(), items.filter((i) => i.lugar === cfg.lugar).map((i) => [i.id, i.nombre, i.cantidad, i.detalle, i.llevos])]);
+    const nueva = JSON.stringify([puedeEditar, yo(), items.filter((i) => i.lugar === cfg.lugar).map((i) => [i.id, i.nombre, i.cantidad, i.detalle, i.llevos, i.compra, i.hecho])]);
     const escribiendo = [...document.querySelectorAll<HTMLInputElement>('.agregar-item input')].some((i) => i.value || i === document.activeElement);
     if (nueva !== firma && !editando && !escribiendo) {
       armarLista();
@@ -335,6 +350,7 @@ export function iniciar(cfg: Config) {
       caja.checked = !!i.hecho;
       caja.disabled = deCasa(i); // lo lleva alguien: no hay que comprarlo
       li.querySelector('.casa')!.textContent = textoCasa(i);
+      li.querySelector('.compra')!.textContent = !i.hecho && i.compra && !cobertura(i).cubierto ? `🛒 Lo compra ${i.compra}` : '';
       li.querySelector('.quien')!.textContent = i.hecho && i.quien ? `✓ ${i.quien}` : '';
     }
     const mios = items.filter((i) => i.lugar === cfg.lugar);
@@ -492,6 +508,7 @@ export function iniciar(cfg: Config) {
     const contenido = $('mio-contenido');
     contenido.replaceChildren();
     const suyo = (i: Item) => i.llevos.find((l) => norm(l.quien) === k);
+    const porComprar = items.filter((i) => !i.hecho && i.compra && norm(i.compra) === k);
     const lleva = items.filter(suyo);
     const compro = items.filter((i) => i.hecho && i.quien && norm(i.quien) === k);
     const pago = gastos.filter((g) => norm(g.nombre) === k);
@@ -507,6 +524,10 @@ export function iniciar(cfg: Config) {
         contenido.append(el('p', { class: 'mio-lugar' }, el('a', { href: `/ridis/compras/${l.id}/` }, l.nombre)), ul);
       }
     };
+    bloque('Lo que vas a comprar', porComprar, 'No te anotaste para comprar nada. Se anota con “Lo compro yo” en la lista de cada lugar; cuando lo compres, tachalo.', (i) => [
+      el('span', {}, i.nombre),
+      el('span', { class: 'detalle' }, cobertura(i).cubierto ? 'no hace falta: lo traen de casa' : [i.cantidad, i.llevos.length ? faltaTexto(i) : ''].filter(Boolean).join(' · ')),
+    ]);
     bloque('Lo que llevás de casa', lleva, 'No anotaste nada para llevar. Se anota con “Llevo de casa” en la lista de cada lugar.', (i) => [
       el('span', {}, i.nombre),
       el('span', { class: 'detalle' }, [suyo(i)!.texto, i.hecho ? '' : faltaTexto(i)].filter(Boolean).join(' · ')),
@@ -662,7 +683,7 @@ export function iniciar(cfg: Config) {
     cuenta('quien-lleva', String(items.filter((i) => i.llevos.length).length));
     cuenta('gastos', plata(sumar(gastos)));
     const k = norm(yo());
-    cuenta('tuyo', k ? String(items.filter((i) => i.llevos.some((l) => norm(l.quien) === k) || (i.hecho && norm(i.quien) === k)).length) : '');
+    cuenta('tuyo', k ? String(items.filter((i) => i.llevos.some((l) => norm(l.quien) === k) || (i.hecho && norm(i.quien) === k) || (!i.hecho && norm(i.compra || '') === k)).length) : '');
     const editor = document.querySelector<HTMLElement>('#lateral [data-solo-editor]');
     if (editor) editor.hidden = !puedeEditar;
     const yoLat = document.querySelector<HTMLElement>('#lateral .lat-yo');

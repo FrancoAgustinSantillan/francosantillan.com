@@ -80,6 +80,8 @@ const config = { api: API, lugares: lugares.map((l) => ({ id: l.id, nombre: l.no
         const resto = d.alcanza === false ? ', y falta comprar el resto' : ''; // con cantidad que se descuenta, alcanza va null
         return [...quienLleva, cosa, ` de ${lugar(c.lugar)}${resto}${c.antes ? ` (antes: ${c.antes.cantidad || 'algo'})` : ''}`];
       }
+      if (c.accion === 'comprar') return [quien, c.despues.compra === c.quien ? ' se anotó para comprar ' : ` anotó que ${c.despues.compra} compra `, el('b', {}, c.despues.item), ` en ${lugar(c.lugar)}`];
+      if (c.accion === 'no-comprar') return [quien, c.antes.compra === c.quien ? ' ya no compra ' : ` sacó que ${c.antes.compra} compra `, el('b', {}, c.antes.item), ` en ${lugar(c.lugar)}`];
       if (c.accion === 'no-llevar') return [quien, c.antes.llevo === c.quien ? ` ya no lleva ` : ` sacó que ${c.antes.llevo} lleva `, el('b', {}, c.antes.item), ` de ${lugar(c.lugar)}`];
       if (c.accion === 'quitar') return [quien, ` quitó `, el('b', {}, conCant(c.antes)), ` de ${lugar(c.lugar)}`];
       if (c.accion === 'persona') return [quien, c.antes ? ` cambió la división de ` : ` sumó a la división a `, el('b', {}, c.objeto)];

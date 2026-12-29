@@ -34,8 +34,10 @@ CREATE TABLE IF NOT EXISTS compras (
   editor TEXT NOT NULL DEFAULT '',
   llevo TEXT NOT NULL DEFAULT '',        -- (viejo, una sola persona; ahora va en llevos)
   llevo_cant TEXT NOT NULL DEFAULT '',
-  llevo_todo INTEGER NOT NULL DEFAULT 1
+  llevo_todo INTEGER NOT NULL DEFAULT 1,
+  compra TEXT NOT NULL DEFAULT ''        -- quién se anotó para comprarlo (todavía no lo compró)
 );
+-- ALTER TABLE compras ADD COLUMN compra TEXT NOT NULL DEFAULT '';
 -- Si la tabla ya existía sin esas dos columnas:
 -- ALTER TABLE compras ADD COLUMN borrado INTEGER NOT NULL DEFAULT 0;
 -- ALTER TABLE compras ADD COLUMN editor TEXT NOT NULL DEFAULT '';
