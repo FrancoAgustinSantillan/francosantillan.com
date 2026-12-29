@@ -31,10 +31,12 @@ const otros = lugares.filter((l) => l.id !== lugar.id);
 
   <div id="app" hidden>
     <div id="yo" class="yo"></div>
-    <p class="ayuda">Tocá cada cosa cuando la tengas en el changuito. Si algo lo tenés en casa, tocá “Llevo de casa” y no se compra. Todo se ve en el teléfono de todos.</p>
+    {lugar.sinGastos
+      ? <p class="ayuda">Esto no se compra: cada uno lo trae de su casa. Si vas a llevar algo, tocá “Llevo de casa” y queda a tu nombre. Todo se ve en el teléfono de todos.</p>
+      : <p class="ayuda">Tocá cada cosa cuando la tengas en el changuito. Si algo lo tenés en casa, tocá “Llevo de casa” y no se compra. Todo se ve en el teléfono de todos.</p>}
     <div id="lista"></div>
 
-    <details id="gastos-aca" class="desplegable cargar-gasto">
+    {!lugar.sinGastos && <details id="gastos-aca" class="desplegable cargar-gasto">
       <summary><span>Gastos de {lugar.nombre}</span><span id="gastos-info" class="info">Sumar un gasto</span></summary>
       <div class="contenido">
       <p class="ayuda">Si pagaste en varias veces, o pagaron distintas personas, cargá cada ticket por separado. Si cargaste algo mal, avisale a Franco, Ariana o Juan para que lo borren.</p>
@@ -63,7 +65,7 @@ const otros = lugares.filter((l) => l.id !== lugar.id);
       <ul id="gastos-lista" class="gastos-lista"></ul>
       <p id="gastos-total" class="total-general"></p>
       </div>
-    </details>
+    </details>}
 
     <h2 class="subtitulo">Otros lugares</h2>
     <p class="otros">

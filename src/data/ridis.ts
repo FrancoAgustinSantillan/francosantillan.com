@@ -104,6 +104,7 @@ export interface Lugar {
   id: string;
   nombre: string;
   detalle: string;
+  sinGastos?: boolean; // lo que no se compra: cada uno lo trae de su casa
 }
 
 export const lugares: Lugar[] = [
@@ -113,4 +114,5 @@ export const lugares: Lugar[] = [
   { id: 'distribuidora', nombre: 'Distribuidora', detalle: 'Fiambres, quesos, lácteos y huevos.' },
   { id: 'bebidas', nombre: 'Tienda de bebidas', detalle: 'Con y sin alcohol, y el hielo.' },
   { id: 'super', nombre: 'Súper', detalle: 'Congelados, despensa, snacks y limpieza.' },
+  { id: 'casa', nombre: 'Para llevar de casa', detalle: 'Lo que no se compra: cada uno trae lo suyo.', sinGastos: true },
 ];

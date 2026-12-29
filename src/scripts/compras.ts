@@ -16,7 +16,11 @@ function medir(cantidad: string) {
   return n > 0 ? { n, unidad: m[2].trim() } : null;
 }
 const numero = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 });
-const conUnidad = (n: number, unidad: string) => (unidad ? `${numero(n)} ${unidad}` : numero(n));
+// 1 lata, 2 latas: con 1, la unidad va en singular ("latas" → "lata", "paquetes" → "paquete").
+const conUnidad = (n: number, unidad: string) => {
+  const u = n === 1 && unidad.length > 3 ? unidad.replace(/s$/, '') : unidad;
+  return u ? `${numero(n)} ${u}` : numero(n);
+};
 // "1,5" y "1.5" valen 1,5; con coma, los puntos son de miles.
 const leerNumero = (t: string) => Number(t.includes(',') ? t.trim().replace(/\./g, '').replace(',', '.') : t.trim());
 
@@ -83,6 +87,7 @@ export function iniciar(cfg: Config) {
   const { avanzar } = crearCamino();
   const nombreLugar = (id: string) => cfg.lugares.find((l) => l.id === id)?.nombre ?? id;
   const sumar = (gs: Gasto[]) => gs.reduce((t, g) => t + g.monto, 0);
+  const hayGastos = () => !!document.getElementById('gasto'); // "Para llevar de casa" no tiene gastos
 
   async function cargar() {
     const mia = ++vuelta;
@@ -117,7 +122,8 @@ export function iniciar(cfg: Config) {
       if (!v) return;
       localStorage.setItem(CLAVE_NOMBRE, v);
       delete caja.dataset.cambiando;
-      if (cfg.lugar) $<HTMLInputElement>('g-nombre').value = v;
+      const pago = document.getElementById('g-nombre') as HTMLInputElement | null;
+      if (pago) pago.value = v;
       await refrescar(true);
       pintarYo();
     });
@@ -335,7 +341,7 @@ export function iniciar(cfg: Config) {
     const { hechos } = progreso(mios);
     const casa = mios.filter(deCasa).length;
     $('estado').textContent = `${hechos} de ${mios.length} listos${casa ? `: ${hechos - casa} comprados y ${casa} de casa` : ''}.`;
-    pintarGastos();
+    if (hayGastos()) pintarGastos();
   }
 
   function pintarGastos() {
@@ -362,7 +368,7 @@ export function iniciar(cfg: Config) {
   async function tachar(id: string, hecho: boolean) {
     const item = items.find((i) => i.id === id)!;
     const antes = { hecho: item.hecho, quien: item.quien };
-    const nombre = yo() || $<HTMLInputElement>('g-nombre').value.trim();
+    const nombre = yo() || (document.getElementById('g-nombre') as HTMLInputElement | null)?.value.trim() || '';
     item.hecho = hecho ? 1 : 0;
     item.quien = hecho ? nombre : '';
     pintarLista();
@@ -653,7 +659,7 @@ export function iniciar(cfg: Config) {
     const avance = (lista: Item[]) => `${lista.filter(listo).length}/${lista.length}`;
     cuenta('todo', avance(items));
     for (const l of cfg.lugares) cuenta(l.id, avance(items.filter((i) => i.lugar === l.id)));
-    cuenta('casa', String(items.filter((i) => i.llevos.length).length));
+    cuenta('quien-lleva', String(items.filter((i) => i.llevos.length).length));
     cuenta('gastos', plata(sumar(gastos)));
     const k = norm(yo());
     cuenta('tuyo', k ? String(items.filter((i) => i.llevos.some((l) => norm(l.quien) === k) || (i.hecho && norm(i.quien) === k)).length) : '');
@@ -725,8 +731,8 @@ export function iniciar(cfg: Config) {
     }
   }
 
-  if (cfg.lugar) prepararGasto();
-  else prepararPersonas();
+  if (!cfg.lugar) prepararPersonas();
+  else if (hayGastos()) prepararGasto();
   $('acceso').addEventListener('submit', (ev) => {
     ev.preventDefault();
     codigo = $<HTMLInputElement>('codigo').value.trim().toLowerCase();
