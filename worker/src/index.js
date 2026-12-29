@@ -10,6 +10,7 @@
 // POST /compras/editar  -> cambia nombre o cantidad de un ítem (solo EDITORES)
 // POST /compras/agregar -> agrega un ítem (solo EDITORES)
 // POST /compras/quitar  -> oculta un ítem (solo EDITORES); queda en la base por si hay que volverlo
+// GET  /compras/cambios -> registro de cambios a la lista y a la división (solo EDITORES)
 // POST /compras/persona -> quién entra en cada parte de la división y qué días está {persona, comida, alcohol, dias} (solo EDITORES)
 // El código se guarda como secret del Worker (CODIGO), no en el repo.
 
@@ -41,7 +42,18 @@ async function leerJson(req) {
   }
 }
 
+function registro(env, quien, accion, objeto, lugar, antes, despues) {
+  return env.DB.prepare('INSERT INTO cambios (quien, accion, objeto, lugar, antes, despues, creado) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+    .bind(quien, accion, objeto, lugar, antes ? JSON.stringify(antes) : '', despues ? JSON.stringify(despues) : '', new Date().toISOString());
+}
+
 async function compras(req, env, ruta, origin, url) {
+  if (ruta === '/compras/cambios' && req.method === 'GET') {
+    if (!esEditor(env, limpiar(url.searchParams.get('yo'), 40))) return json({ error: 'solo quien edita la lista puede ver los cambios' }, 403, origin);
+    const { results } = await env.DB.prepare('SELECT id, quien, accion, objeto, lugar, antes, despues, creado FROM cambios ORDER BY creado DESC, id DESC LIMIT 500').all();
+    const cambios = results.map((c) => ({ ...c, antes: c.antes ? JSON.parse(c.antes) : null, despues: c.despues ? JSON.parse(c.despues) : null }));
+    return json({ cambios }, 200, origin);
+  }
   if (ruta === '/compras' && req.method === 'GET') {
     const [items, gastos, personas] = await env.DB.batch([
       env.DB.prepare('SELECT id, lugar, grupo, nombre, cantidad, detalle, sabado, hecho, quien FROM compras WHERE borrado = 0 ORDER BY lugar, orden'),
@@ -99,10 +111,15 @@ async function compras(req, env, ruta, origin, url) {
         const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM personas').first();
         if (n >= MAX_PERSONAS_DIVISION) return json({ error: 'ya hay demasiadas personas' }, 409, origin);
       }
-      await env.DB.prepare(
-        `INSERT INTO personas (clave, nombre, comida, alcohol, dias, orden) VALUES (?1, ?2, ?3, ?4, ?5, 99)
-         ON CONFLICT(clave) DO UPDATE SET comida = ?3, alcohol = ?4, dias = ?5`,
-      ).bind(clave(persona), persona, body.comida ? 1 : 0, body.alcohol ? 1 : 0, diasJson).run();
+      const previa = await env.DB.prepare('SELECT nombre, comida, alcohol, dias FROM personas WHERE clave = ?1').bind(clave(persona)).first();
+      const nueva = { nombre: previa?.nombre ?? persona, comida: body.comida ? 1 : 0, alcohol: body.alcohol ? 1 : 0, dias: JSON.parse(diasJson) };
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO personas (clave, nombre, comida, alcohol, dias, orden) VALUES (?1, ?2, ?3, ?4, ?5, 99)
+           ON CONFLICT(clave) DO UPDATE SET comida = ?3, alcohol = ?4, dias = ?5`,
+        ).bind(clave(persona), persona, nueva.comida, nueva.alcohol, diasJson),
+        registro(env, editor, 'persona', nueva.nombre, '', previa ? { ...previa, dias: JSON.parse(previa.dias) } : null, nueva),
+      ]);
       return json({ ok: true }, 200, origin);
     }
 
@@ -113,21 +130,34 @@ async function compras(req, env, ruta, origin, url) {
       const { n, max } = await env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(orden), 0) AS max FROM compras WHERE lugar = ?1').bind(body.lugar).first();
       if (n >= MAX_ITEMS) return json({ error: 'la lista ya es demasiado larga' }, 409, origin);
       const id = `${body.lugar}-${max + 1}`;
-      await env.DB.prepare('INSERT INTO compras (id, lugar, grupo, nombre, cantidad, detalle, orden, editor, actualizado) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)')
-        .bind(id, body.lugar, grupo, item, cantidad, detalle, max + 1, editor, ahora).run();
+      await env.DB.batch([
+        env.DB.prepare('INSERT INTO compras (id, lugar, grupo, nombre, cantidad, detalle, orden, editor, actualizado) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)')
+          .bind(id, body.lugar, grupo, item, cantidad, detalle, max + 1, editor, ahora),
+        registro(env, editor, 'agregar', id, body.lugar, null, { nombre: item, cantidad, detalle }),
+      ]);
       return json({ ok: true, id }, 200, origin);
     }
 
     if (typeof body.id !== 'string' || !ID_RE.test(body.id)) return json({ error: 'datos inválidos' }, 400, origin);
-    const r = ruta === '/compras/quitar'
-      ? await env.DB.prepare('UPDATE compras SET borrado = 1, editor = ?1, actualizado = ?2 WHERE id = ?3').bind(editor, ahora, body.id).run()
-      : item
-        // Una página vieja no manda detalle: entonces se deja el que estaba.
-        ? await env.DB.prepare('UPDATE compras SET nombre = ?1, cantidad = ?2, detalle = COALESCE(?3, detalle), editor = ?4, actualizado = ?5 WHERE id = ?6')
-          .bind(item, cantidad, body.detalle === undefined ? null : detalle, editor, ahora, body.id).run()
-        : null;
-    if (!r) return json({ error: 'falta qué comprar' }, 400, origin);
-    if (!r.meta.changes) return json({ error: 'ítem inexistente' }, 404, origin);
+    const previo = await env.DB.prepare('SELECT lugar, nombre, cantidad, detalle FROM compras WHERE id = ?1 AND borrado = 0').bind(body.id).first();
+    if (!previo) return json({ error: 'ítem inexistente' }, 404, origin);
+    const antes = { nombre: previo.nombre, cantidad: previo.cantidad, detalle: previo.detalle };
+    if (ruta === '/compras/quitar') {
+      await env.DB.batch([
+        env.DB.prepare('UPDATE compras SET borrado = 1, editor = ?1, actualizado = ?2 WHERE id = ?3').bind(editor, ahora, body.id),
+        registro(env, editor, 'quitar', body.id, previo.lugar, antes, null),
+      ]);
+      return json({ ok: true }, 200, origin);
+    }
+    if (!item) return json({ error: 'falta qué comprar' }, 400, origin);
+    // Una página vieja no manda detalle: entonces se deja el que estaba.
+    const despues = { nombre: item, cantidad, detalle: body.detalle === undefined ? previo.detalle : detalle };
+    if (despues.nombre === antes.nombre && despues.cantidad === antes.cantidad && despues.detalle === antes.detalle) return json({ ok: true }, 200, origin);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE compras SET nombre = ?1, cantidad = ?2, detalle = ?3, editor = ?4, actualizado = ?5 WHERE id = ?6')
+        .bind(despues.nombre, despues.cantidad, despues.detalle, editor, ahora, body.id),
+      registro(env, editor, 'editar', body.id, previo.lugar, antes, despues),
+    ]);
     return json({ ok: true }, 200, origin);
   }
 

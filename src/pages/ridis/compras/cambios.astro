@@ -1,0 +1,128 @@
+---
+import Base from '../../../layouts/Base.astro';
+import '../../../styles/ridis.css';
+import { API, lugares } from '../../../data/ridis';
+
+const config = { api: API, lugares: lugares.map((l) => ({ id: l.id, nombre: l.nombre })) };
+---
+<Base title="Cambios a la lista de compras" description="Registro de cambios." noindex sinNav>
+  <h1 class="titulo">Cambios a la lista</h1>
+  <p class="bajada">Quién cambió qué en la lista de compras y en la división, lo último arriba.</p>
+
+  <form id="acceso" class="paso" autocomplete="off" hidden>
+    <label for="codigo">Código para entrar</label>
+    <div class="fila">
+      <input id="codigo" name="codigo" type="password" required autocapitalize="none" />
+      <button type="submit">Entrar</button>
+    </div>
+    <p id="acceso-error" class="error" hidden></p>
+  </form>
+
+  <div id="app" hidden>
+    <div class="fila filtro">
+      <label for="quien" class="en-linea">Ver cambios de</label>
+      <select id="quien"><option value="">Todos</option></select>
+    </div>
+    <ul id="cambios" class="cambios"></ul>
+    <p id="vacio" class="ayuda" hidden>Todavía no hay cambios.</p>
+  </div>
+  <p id="sin-permiso" class="ayuda" hidden></p>
+  <p class="otros"><a href="/ridis/compras/">← Volver a las compras</a></p>
+
+  <script type="application/json" id="config" set:html={JSON.stringify(config)} />
+  <script>
+    import { $, el, crearApi, CLAVE_CODIGO, CLAVE_NOMBRE } from '../../../scripts/ridis';
+    type Datos = { nombre: string; cantidad: string; detalle: string; reconstruido?: boolean };
+    type Cambio = { id: number; quien: string; accion: string; objeto: string; lugar: string; antes: any; despues: any; creado: string };
+    const cfg = JSON.parse(document.getElementById('config')!.textContent!);
+    const DIAS: Record<string, string> = { mie30: 'Mié', jue31: 'Jue', vie1: 'Vie', sab2: 'Sáb', dom3: 'Dom' };
+    let codigo = localStorage.getItem(CLAVE_CODIGO) || '';
+    const yo = localStorage.getItem(CLAVE_NOMBRE) || '';
+    let cambios: Cambio[] = [];
+
+    const lugar = (id: string) => cfg.lugares.find((l: any) => l.id === id)?.nombre ?? id;
+    const hora = new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' });
+    const conCant = (d: Datos) => (d.cantidad ? `${d.nombre} (${d.cantidad})` : d.nombre);
+    const vacio = (t: string) => t || '(vacío)';
+
+    function lineas(c: Cambio) {
+      const out: (string | Node)[][] = [];
+      if (c.accion === 'editar') {
+        const a: Datos = c.antes, d: Datos = c.despues;
+        if (a.nombre !== d.nombre) out.push(['Nombre: ', vacio(a.nombre), ' → ', el('b', {}, vacio(d.nombre))]);
+        if (a.cantidad !== d.cantidad) out.push(['Cantidad: ', vacio(a.cantidad), ' → ', el('b', {}, vacio(d.cantidad))]);
+        if (a.detalle !== d.detalle) out.push(['Para qué: ', vacio(a.detalle), ' → ', el('b', {}, vacio(d.detalle))]);
+      }
+      if (c.accion === 'persona' && c.antes) {
+        const a = c.antes, d = c.despues;
+        const sn = (x: number) => (x ? 'sí' : 'no');
+        const dias = (l: string[]) => l.map((x) => DIAS[x]).join(' ') || 'ninguno';
+        if (a.comida !== d.comida) out.push(['Comida y demás: ', sn(a.comida), ' → ', el('b', {}, sn(d.comida))]);
+        if (a.alcohol !== d.alcohol) out.push(['Alcohol: ', sn(a.alcohol), ' → ', el('b', {}, sn(d.alcohol))]);
+        if (dias(a.dias) !== dias(d.dias)) out.push(['Días: ', dias(a.dias), ' → ', el('b', {}, dias(d.dias))]);
+      }
+      return out;
+    }
+
+    function titulo(c: Cambio) {
+      const quien = el('b', {}, c.quien);
+      if (c.accion === 'agregar') return [quien, ` agregó `, el('b', {}, conCant(c.despues)), ` en ${lugar(c.lugar)}`];
+      if (c.accion === 'quitar') return [quien, ` quitó `, el('b', {}, conCant(c.antes)), ` de ${lugar(c.lugar)}`];
+      if (c.accion === 'persona') return [quien, c.antes ? ` cambió la división de ` : ` sumó a la división a `, el('b', {}, c.objeto)];
+      return [quien, ` cambió `, el('b', {}, c.antes.nombre), ` en ${lugar(c.lugar)}`];
+    }
+
+    function pintar() {
+      const filtro = $<HTMLSelectElement>('quien').value;
+      const ul = $('cambios');
+      ul.replaceChildren();
+      const lista = cambios.filter((c) => !filtro || c.quien.toLowerCase() === filtro);
+      for (const c of lista) {
+        const li = el('li', {}, el('div', { class: 'cuando' }, hora.format(new Date(c.creado))), el('div', {}, ...titulo(c)));
+        for (const l of lineas(c)) li.append(el('div', { class: 'linea' }, ...l));
+        if (c.despues?.reconstruido || c.antes?.reconstruido) li.append(el('div', { class: 'detalle' }, 'De antes de que existiera el registro: se ve el resultado final y la hora del último cambio.'));
+        ul.append(li);
+      }
+      $('vacio').hidden = lista.length > 0;
+    }
+
+    async function entrar() {
+      try {
+        const data = await crearApi(cfg.api, `/compras/cambios?yo=${encodeURIComponent(yo)}`, () => codigo)('GET');
+        localStorage.setItem(CLAVE_CODIGO, codigo);
+        $('acceso').hidden = true;
+        cambios = data.cambios;
+        const sel = $<HTMLSelectElement>('quien');
+        for (const q of [...new Set(cambios.map((c) => c.quien.toLowerCase()))]) {
+          const nombre = cambios.find((c) => c.quien.toLowerCase() === q)!.quien;
+          sel.append(el('option', { value: q }, nombre));
+        }
+        sel.addEventListener('change', pintar);
+        $('app').hidden = false;
+        pintar();
+      } catch (e: any) {
+        if (e.status === 401) {
+          localStorage.removeItem(CLAVE_CODIGO);
+          $('acceso').hidden = false;
+          const err = $('acceso-error');
+          err.textContent = codigo ? 'Código incorrecto.' : '';
+          err.hidden = !codigo;
+          return;
+        }
+        const sp = $('sin-permiso');
+        sp.textContent = e.status === 403
+          ? 'Solo quien edita la lista puede ver los cambios. Si sos vos, poné tu nombre arriba en la página de compras y volvé.'
+          : 'No se pudo conectar. Probá de nuevo en un rato.';
+        sp.hidden = false;
+      }
+    }
+
+    $('acceso').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      codigo = $<HTMLInputElement>('codigo').value.trim().toLowerCase();
+      entrar();
+    });
+    if (codigo) entrar();
+    else $('acceso').hidden = false;
+  </script>
+</Base>

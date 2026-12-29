@@ -59,3 +59,15 @@ CREATE TABLE IF NOT EXISTS personas (
   orden INTEGER NOT NULL DEFAULT 99
 );
 -- ALTER TABLE personas ADD COLUMN dias TEXT NOT NULL DEFAULT '["mie30","jue31","vie1","sab2","dom3"]';
+
+-- Registro de cambios a la lista y a la división (quién, qué, antes y después en JSON).
+CREATE TABLE IF NOT EXISTS cambios (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  quien TEXT NOT NULL,
+  accion TEXT NOT NULL, -- editar, agregar, quitar, persona
+  objeto TEXT NOT NULL, -- id del ítem o nombre de la persona
+  lugar TEXT NOT NULL DEFAULT '',
+  antes TEXT NOT NULL DEFAULT '',
+  despues TEXT NOT NULL DEFAULT '',
+  creado TEXT NOT NULL
+);

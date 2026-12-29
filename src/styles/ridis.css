@@ -150,3 +150,11 @@ label.check input { width: 18px; height: 18px; accent-color: var(--green); }
 #agregar-persona[hidden] { display: none; }
 .personas .dias { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; padding-left: 2px; }
 .check.dia { font-size: 0.85rem; color: var(--muted); }
+#ver-cambios[hidden] { display: none; }
+.filtro { margin: 8px 0 16px; }
+.filtro label.en-linea { margin: 0; }
+.filtro select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.cambios { list-style: none; padding: 0; margin: 0; }
+.cambios li { padding: 10px 0; border-top: 1px solid var(--line); }
+.cambios .cuando { color: var(--muted); font-size: 0.82rem; }
+.cambios .linea { font-size: 0.92rem; margin-top: 2px; }
