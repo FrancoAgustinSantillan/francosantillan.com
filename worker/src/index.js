@@ -20,6 +20,8 @@
 
 const ORIGENES = ['https://francosantillan.com', 'http://localhost:4321'];
 const DIAS = ['mie30', 'jue31', 'vie1', 'sab2', 'dom3'];
+// Comidas que se hacen juntos cada día: la división pesa por esto (igual que en compras.ts).
+const COMIDAS = { mie30: 1, jue31: 3, vie1: 3, sab2: 3, dom3: 1 };
 const ID_RE = /^[a-z0-9-]{1,40}$/;
 const MAX_PERSONAS = 40;
 const FALLOS_MAX = 2; // el primero y un reintento
@@ -72,7 +74,11 @@ async function compras(req, env, ruta, origin, url) {
       env.DB.prepare('SELECT nombre, comida, alcohol, dias FROM personas ORDER BY orden, nombre'),
     ]);
     const editor = esEditor(env, limpiar(url.searchParams.get('yo'), 40));
-    const lista = personas.results.map((p) => ({ ...p, dias: JSON.parse(p.dias) }));
+    // Qué días va cada uno lo ven solo quienes editan; al resto le llega cuántas comidas está, que es lo que usa la división.
+    const lista = personas.results.map((p) => {
+      const dias = JSON.parse(p.dias);
+      return editor ? { ...p, dias } : { nombre: p.nombre, comida: p.comida, alcohol: p.alcohol, peso: dias.reduce((t, d) => t + (COMIDAS[d] || 0), 0) };
+    });
     return json({ items: items.results, gastos: gastos.results, personas: lista, editor }, 200, origin);
   }
   if (req.method !== 'POST') return json({ error: 'método no permitido' }, 405, origin);

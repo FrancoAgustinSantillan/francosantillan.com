@@ -32,8 +32,9 @@ const otros = lugares.filter((l) => l.id !== lugar.id);
     <p class="ayuda">Tocá cada cosa cuando la tengas en el changuito. Si algo lo tenés en casa, tocá “Llevo de casa” y no se compra. Todo se ve en el teléfono de todos.</p>
     <div id="lista"></div>
 
-    <section class="cargar-gasto">
-      <h2 class="subtitulo">¿Cuánto gastaste acá?</h2>
+    <details id="gastos-aca" class="desplegable cargar-gasto">
+      <summary><span>Gastos de {lugar.nombre}</span><span id="gastos-info" class="info">Sumar un gasto</span></summary>
+      <div class="contenido">
       <p class="ayuda">Si pagaste en varias veces, o pagaron distintas personas, cargá cada ticket por separado. Si cargaste algo mal, avisale a Franco o a Ariana para que lo borren.</p>
       <form id="gasto" autocomplete="off" novalidate>
         <div class="campos-gasto">
@@ -59,7 +60,8 @@ const otros = lugares.filter((l) => l.id !== lugar.id);
       </form>
       <ul id="gastos-lista" class="gastos-lista"></ul>
       <p id="gastos-total" class="total-general"></p>
-    </section>
+      </div>
+    </details>
 
     <h2 class="subtitulo">Otros lugares</h2>
     <p class="otros">

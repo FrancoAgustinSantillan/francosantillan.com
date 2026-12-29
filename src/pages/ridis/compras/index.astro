@@ -31,30 +31,43 @@ const config = { api: API, lugar: null, lugares };
       <div id="mio-contenido"></div>
     </section>
 
-    <h2 class="subtitulo">Lo que llevamos de casa</h2>
-    <p id="sin-casa" class="ayuda">Todavía nadie anotó nada. En la lista de cada lugar, tocá “Llevo de casa” en lo que vas a llevar.</p>
-    <ul id="de-casa" class="de-casa"></ul>
+    <details id="casa" class="desplegable">
+      <summary><span>Lo que llevamos de casa</span><span id="casa-info" class="info"></span></summary>
+      <div class="contenido">
+        <p id="sin-casa" class="ayuda">Todavía nadie anotó nada. En la lista de cada lugar, tocá “Llevo de casa” en lo que vas a llevar.</p>
+        <ul id="de-casa" class="de-casa"></ul>
+      </div>
+    </details>
 
-    <h2 class="subtitulo">Lo gastado</h2>
-    <p class="total-general">Total: <b id="total">$ 0</b></p>
-    <p id="sin-gastos" class="ayuda">Todavía nadie cargó gastos. Se cargan desde la página de cada lugar.</p>
-    <ul id="por-persona" class="gastos-lista"></ul>
+    <details id="gastos" class="desplegable">
+      <summary><span>Gastos y división</span><span class="info">Total <b id="total">$ 0</b></span></summary>
+      <div class="contenido">
+        <h3 class="subtitulo">Lo que pagó cada uno</h3>
+        <p id="sin-gastos" class="ayuda">Todavía nadie cargó gastos. Se cargan desde la página de cada lugar.</p>
+        <ul id="por-persona" class="gastos-lista"></ul>
 
-    <h2 class="subtitulo">División</h2>
-    <p class="ayuda">Cada gasto se reparte entre los que entran en esa parte (el alcohol, solo entre los que toman), según cuántas comidas está cada uno: el miércoles cuenta 1 (la cena), jueves, viernes y sábado 3 cada uno, y el domingo 1 (el desayuno).</p>
-    <div id="division-avisos"></div>
-    <ul id="division" class="gastos-lista division"></ul>
-    <h3 class="subtitulo">Quién le pasa a quién</h3>
-    <p id="sin-pases" class="ayuda">Todavía no hay nada para pasar.</p>
-    <ul id="pases" class="gastos-lista"></ul>
+        <h3 class="subtitulo">Quién le pasa a quién</h3>
+        <p id="sin-pases" class="ayuda">Todavía no hay nada para pasar.</p>
+        <ul id="pases" class="gastos-lista"></ul>
 
-    <h3 class="subtitulo">Quiénes entran en cada parte</h3>
-    <p id="personas-ayuda" class="ayuda"></p>
-    <ul id="personas" class="gastos-lista personas"></ul>
-    <form id="agregar-persona" class="fila" autocomplete="off" hidden>
-      <input id="nueva-persona" maxlength="40" placeholder="Nombre" aria-label="Sumar a alguien" />
-      <button type="submit" class="secundario">Sumar</button>
-    </form>
+        <h3 class="subtitulo">Cómo se divide</h3>
+        <p class="ayuda">Cada gasto se reparte entre los que entran en esa parte (el alcohol, solo entre los que toman), según cuántas comidas está cada uno: el miércoles cuenta 1 (la cena), jueves, viernes y sábado 3 cada uno, y el domingo 1 (el desayuno).</p>
+        <div id="division-avisos"></div>
+        <ul id="division" class="gastos-lista division"></ul>
+      </div>
+    </details>
+
+    <details id="quienes" class="desplegable" hidden>
+      <summary><span>Quiénes entran y qué días</span><span class="info">solo Franco y Ariana</span></summary>
+      <div class="contenido">
+        <p class="ayuda">Destildá a quien no entra en una parte o no está algún día. Para sumar a alguien, poné su nombre abajo. El resto del grupo no ve esta parte.</p>
+        <ul id="personas" class="gastos-lista personas"></ul>
+        <form id="agregar-persona" class="fila" autocomplete="off">
+          <input id="nueva-persona" maxlength="40" placeholder="Nombre" aria-label="Sumar a alguien" />
+          <button type="submit" class="secundario">Sumar</button>
+        </form>
+      </div>
+    </details>
   </div>
 
   <p id="aviso" class="aviso" role="status" hidden></p>

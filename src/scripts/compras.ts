@@ -11,7 +11,8 @@ const deCasa = (i: Item) => !!i.llevo && !!i.llevo_todo && !i.hecho;
 const textoCasa = (i: Item) => (i.llevo ? `🏠 Lo lleva ${i.llevo}${i.llevo_cant ? ` · ${i.llevo_cant}` : ''}${i.llevo_todo ? '' : ' · falta comprar el resto'}` : '');
 type Tipo = 'comida' | 'alcohol';
 type Gasto = { id: number; lugar: string; nombre: string; monto: number; nota: string; tipo: Tipo; creado: string };
-type Persona = { nombre: string; comida: number; alcohol: number; dias: string[] };
+// dias llega solo a quienes editan; al resto le llega peso (cuántas comidas está).
+type Persona = { nombre: string; comida: number; alcohol: number; dias?: string[]; peso?: number };
 // Cada día pesa por las comidas que se hacen juntos: el miércoles solo la cena, el domingo solo el desayuno.
 const DIAS = [
   { id: 'mie30', corto: 'Mié', comidas: 1 },
@@ -20,7 +21,7 @@ const DIAS = [
   { id: 'sab2', corto: 'Sáb', comidas: 3 },
   { id: 'dom3', corto: 'Dom', comidas: 1 },
 ];
-const peso = (p: Persona) => DIAS.filter((d) => p.dias.includes(d.id)).reduce((t, d) => t + d.comidas, 0);
+const peso = (p: Persona) => (p.dias ? DIAS.filter((d) => p.dias!.includes(d.id)).reduce((t, d) => t + d.comidas, 0) : p.peso ?? 0);
 const TIPOS: Record<Tipo, string> = { comida: 'Comida y todo lo demás', alcohol: 'Alcohol' };
 type Lugar = { id: string; nombre: string; detalle: string };
 type Config = { api: string; lugar: string | null; lugares: Lugar[] };
@@ -279,6 +280,7 @@ export function iniciar(cfg: Config) {
       ul.append(li);
     }
     $('gastos-total').textContent = mios.length ? `Total en ${nombreLugar(cfg.lugar!)}: ${plata(sumar(mios))}` : 'Todavía no se cargó ningún gasto acá.';
+    $('gastos-info').textContent = mios.length ? `${plata(sumar(mios))} · ${mios.length === 1 ? '1 ticket' : `${mios.length} tickets`}` : 'Sumar un gasto';
   }
 
   async function tachar(id: string, hecho: boolean) {
@@ -393,6 +395,8 @@ export function iniciar(cfg: Config) {
     pintarMio();
     pintarCasa();
     pintarDivision();
+    $('quienes').hidden = !puedeEditar;
+    if (puedeEditar) pintarPersonas();
   }
 
   // Lo de quien está usando la página: lo que tachó, lo que lleva de casa y lo que pagó.
@@ -454,6 +458,7 @@ export function iniciar(cfg: Config) {
       ul.append(el('li', {}, el('b', {}, suyos[0].llevo), cosas));
     }
     $('sin-casa').hidden = llevados.length > 0;
+    $('casa-info').textContent = llevados.length === 1 ? '1 cosa' : `${llevados.length} cosas`;
   }
 
   // ---------- División: cada gasto se reparte entre los que entran en su tipo ----------
@@ -508,7 +513,6 @@ export function iniciar(cfg: Config) {
     $('sin-pases').hidden = pases.length > 0;
     const avisos = $('division-avisos');
     avisos.replaceChildren(...sinNadie.map((t) => el('p', { class: 'error' }, `Hay gastos de “${TIPOS[t]}” pero nadie entra en esa parte.`)));
-    pintarPersonas();
   }
 
   function pintarPersonas() {
@@ -525,20 +529,17 @@ export function iniciar(cfg: Config) {
         fila.append(el('label', { class: 'check' }, caja, t === 'comida' ? 'Comida y demás' : 'Alcohol'));
       }
       const dias = el('div', { class: 'dias' });
+      const suyos = p.dias ?? [];
       for (const d of DIAS) {
         const caja = el('input', { type: 'checkbox' }) as HTMLInputElement;
-        caja.checked = p.dias.includes(d.id);
+        caja.checked = suyos.includes(d.id);
         caja.disabled = !puedeEditar;
-        caja.addEventListener('change', () => guardarPersona({ ...p, dias: caja.checked ? [...p.dias, d.id] : p.dias.filter((x) => x !== d.id) }));
+        caja.addEventListener('change', () => guardarPersona({ ...p, dias: caja.checked ? [...suyos, d.id] : suyos.filter((x) => x !== d.id) }));
         dias.append(el('label', { class: 'check dia' }, caja, d.corto));
       }
       fila.append(dias);
       ul.append(fila);
     }
-    $('personas-ayuda').textContent = puedeEditar
-      ? 'Destildá a quien no entra en una parte o no está algún día. Para sumar a alguien, poné su nombre abajo.'
-      : 'Solo quien edita la lista puede cambiar esto.';
-    $('agregar-persona').hidden = !puedeEditar;
   }
 
   async function guardarPersona(p: Persona) {
@@ -563,6 +564,90 @@ export function iniciar(cfg: Config) {
       await guardarPersona({ nombre: v, comida: 1, alcohol: 1, dias: DIAS.map((d) => d.id) });
     });
   }
+
+  // ---------- Menú: siempre a mano abajo, con todos los lugares y secciones ----------
+
+  const CLAVE_REGISTRO = 'ridis-clave-cambios';
+  let menu: HTMLDialogElement | null = null;
+
+  function armarMenu() {
+    if (menu) return;
+    menu = el('dialog', { class: 'menu-panel', 'aria-label': 'Menú' }) as HTMLDialogElement;
+    // Tocar fuera del panel lo cierra.
+    menu.addEventListener('click', (ev) => { if (ev.target === menu) menu!.close(); });
+    const abrir = el('button', { type: 'button', class: 'menu-boton', 'aria-haspopup': 'dialog' }, '☰  Menú');
+    abrir.addEventListener('click', () => { pintarMenu(); menu!.showModal(); });
+    const barra = el('nav', { class: 'menu-barra', 'aria-label': 'Atajos' }, abrir,
+      el('a', { class: 'menu-rapido', href: '/ridis/compras/#mio' }, 'Lo tuyo'),
+      // En un lugar, "Gastos" abre los de ese lugar (para sumar el ticket); en el resumen, la división.
+      el('a', { class: 'menu-rapido', href: cfg.lugar ? '#gastos-aca' : '/ridis/compras/#gastos' }, 'Gastos'));
+    document.body.append(barra, menu);
+    document.body.classList.add('con-menu');
+  }
+
+  function pintarMenu() {
+    const m = menu!;
+    const aca = location.pathname.replace(/\/?$/, '/');
+    const link = (href: string, texto: string, info = '') => {
+      const a = el('a', { href }, el('span', {}, texto), info ? el('span', { class: 'info' }, info) : '');
+      if (!href.includes('#') && href === aca) a.setAttribute('aria-current', 'page');
+      return el('li', {}, a);
+    };
+    const grupo = (titulo: string, ...lis: HTMLElement[]) => el('div', { class: 'menu-grupo' }, el('h3', {}, titulo), el('ul', {}, ...lis));
+    const k = norm(yo());
+    const cerrar = el('button', { type: 'button', class: 'link' }, 'Cerrar');
+    cerrar.addEventListener('click', () => m.close());
+    const cambiar = el('button', { type: 'button', class: 'link' }, yo() ? 'Cambiar' : 'Poner tu nombre');
+    cambiar.addEventListener('click', () => {
+      m.close();
+      $('yo').dataset.cambiando = '1';
+      pintarYo();
+      $('yo').scrollIntoView({ block: 'center' });
+      $<HTMLInputElement>('yo-nombre').focus();
+    });
+    const mias = k ? items.filter((i) => (i.llevo && norm(i.llevo) === k) || (i.hecho && norm(i.quien) === k)).length : 0;
+    const grupos = [
+      grupo('Vos',
+        link('/ridis/compras/#mio', 'Lo tuyo', k ? (mias === 1 ? '1 cosa' : `${mias} cosas`) : ''),
+        ...(cfg.lugar ? [link('#gastos-aca', `Sumar un gasto en ${nombreLugar(cfg.lugar)}`)] : [])),
+      grupo('Lugares', ...cfg.lugares.map((l) => {
+        const suyos = items.filter((i) => i.lugar === l.id);
+        return link(`/ridis/compras/${l.id}/`, l.nombre, `${suyos.filter(listo).length}/${suyos.length}`);
+      })),
+      grupo('Entre todos',
+        link('/ridis/compras/', 'Resumen'),
+        link('/ridis/compras/#casa', 'Lo que llevamos de casa', String(items.filter((i) => i.llevo).length)),
+        link('/ridis/compras/#gastos', 'Gastos y división', plata(sumar(gastos))),
+        ...(puedeEditar ? [link('/ridis/compras/#quienes', 'Quiénes entran y qué días')] : []),
+        ...(localStorage.getItem(CLAVE_REGISTRO) ? [link('/ridis/compras/cambios/', 'Registro de cambios')] : [])),
+      grupo('Otras páginas del viaje', link('/ridis/', 'Votación de comidas'), link('/ridis/bebidas/', 'Bebidas')),
+    ];
+    m.replaceChildren(el('div', { class: 'menu-contenido' },
+      el('div', { class: 'menu-cabeza' }, el('b', {}, 'Menú'), cerrar),
+      el('p', { class: 'menu-yo' }, yo() ? 'Estás como ' : 'Todavía no pusiste tu nombre. ', yo() ? el('b', {}, yo()) : '', ' ', cambiar),
+      ...grupos));
+  }
+
+  // Ir a una sección de esta misma página: la abre si es un desplegable.
+  function irA(hash: string) {
+    if (!/^#[a-z-]+$/.test(hash)) return;
+    const destino = document.querySelector<HTMLElement>(hash);
+    if (!destino || destino.hidden) return;
+    if (destino instanceof HTMLDetailsElement) destino.open = true;
+    destino.scrollIntoView({ block: 'start' });
+  }
+
+  document.addEventListener('click', (ev) => {
+    const a = (ev.target as HTMLElement).closest?.('a');
+    if (!a) return;
+    menu?.close();
+    const url = new URL(a.href);
+    if (url.pathname === location.pathname && url.hash) {
+      ev.preventDefault();
+      history.replaceState(null, '', url.hash);
+      irA(url.hash);
+    }
+  });
 
   // ---------- Arranque ----------
 
@@ -589,7 +674,8 @@ export function iniciar(cfg: Config) {
       $('app').hidden = false;
       pintar();
       pintarYo();
-      if (!cfg.lugar && location.hash === '#mio' && yo()) $('mio').scrollIntoView(); // venía de "Ver lo tuyo"
+      armarMenu();
+      if (location.hash) irA(location.hash); // venía de un link del menú
       setInterval(refrescar, 10000);
       document.addEventListener('visibilitychange', () => refrescar());
     } catch (e: any) {
