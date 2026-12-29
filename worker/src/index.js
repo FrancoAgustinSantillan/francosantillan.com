@@ -13,11 +13,16 @@
 // GET  /compras/cambios -> registro de cambios a la lista y a la división (header X-Clave-Cambios = secret CLAVE_CAMBIOS)
 // POST /compras/persona -> quién entra en cada parte de la división y qué días está {persona, comida, alcohol, dias} (solo EDITORES)
 // El código se guarda como secret del Worker (CODIGO), no en el repo.
+// Acceso: solo desde la región de SOLO_REGION (var, ej. "AR-X" = Córdoba; vacía = sin filtro) y con un
+// reintento: al segundo código o clave mal puesto, esa conexión queda bloqueada BLOQUEO_MIN minutos.
+// Si alguien llega con CODIGO_VIEJO se le avisa que cambió, sin contarlo como intento.
 
 const ORIGENES = ['https://francosantillan.com', 'http://localhost:4321'];
 const DIAS = ['mie30', 'jue31', 'vie1', 'sab2', 'dom3'];
 const ID_RE = /^[a-z0-9-]{1,40}$/;
 const MAX_PERSONAS = 40;
+const FALLOS_MAX = 2; // el primero y un reintento
+const BLOQUEO_MIN = 60;
 const LUGARES = ['carniceria', 'panaderia', 'verduleria', 'distribuidora', 'bebidas', 'super'];
 const MAX_GASTOS = 300;
 const MAX_MONTO = 50_000_000;
@@ -50,7 +55,11 @@ function registro(env, quien, accion, objeto, lugar, antes, despues) {
 async function compras(req, env, ruta, origin, url) {
   if (ruta === '/compras/cambios' && req.method === 'GET') {
     const claveCambios = req.headers.get('X-Clave-Cambios') || '';
-    if (!env.CLAVE_CAMBIOS || claveCambios !== env.CLAVE_CAMBIOS) return json({ error: 'clave incorrecta' }, 403, origin);
+    if (!env.CLAVE_CAMBIOS || claveCambios !== env.CLAVE_CAMBIOS) {
+      const quedan = await fallo(env, await huella(req, env));
+      return json({ error: quedan ? 'Clave incorrecta. Te queda 1 intento.' : textoBloqueo(BLOQUEO_MIN), motivo: quedan ? 'clave' : 'bloqueado' }, quedan ? 403 : 429, origin);
+    }
+    await env.DB.prepare('DELETE FROM intentos WHERE id = ?1').bind(await huella(req, env)).run();
     const { results } = await env.DB.prepare('SELECT id, quien, accion, objeto, lugar, antes, despues, creado FROM cambios ORDER BY creado DESC, id DESC LIMIT 500').all();
     const cambios = results.map((c) => ({ ...c, antes: c.antes ? JSON.parse(c.antes) : null, despues: c.despues ? JSON.parse(c.despues) : null }));
     return json({ cambios }, 200, origin);
@@ -163,8 +172,15 @@ async function compras(req, env, ruta, origin, url) {
   }
 
   if (ruta === '/compras/borrar') {
+    const editor = limpiar(body.nombre, 40);
+    if (!esEditor(env, editor)) return json({ error: 'solo quien edita la lista puede borrar gastos' }, 403, origin);
     if (!Number.isInteger(body.id)) return json({ error: 'datos inválidos' }, 400, origin);
-    await env.DB.prepare('DELETE FROM gastos WHERE id = ?1').bind(body.id).run();
+    const g = await env.DB.prepare('SELECT lugar, nombre, monto, nota, tipo FROM gastos WHERE id = ?1').bind(body.id).first();
+    if (!g) return json({ ok: true }, 200, origin);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM gastos WHERE id = ?1').bind(body.id),
+      registro(env, editor, 'borrar-gasto', String(body.id), g.lugar, g, null),
+    ]);
     return json({ ok: true }, 200, origin);
   }
   return json({ error: 'no encontrado' }, 404, origin);
@@ -181,11 +197,50 @@ function cors(origin) {
   return h;
 }
 
-function json(data, status, origin) {
+function json(data, status, origin, extra = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors(origin) },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors(origin), ...extra },
   });
+}
+
+// Dónde ubica Cloudflare a quien pide, ej. "AR-X" y "Cordoba".
+function ubicacion(req) {
+  const cf = req.cf || {};
+  return { codigo: `${cf.country || '?'}-${cf.regionCode || '?'}`, nombre: cf.region || cf.country || 'un lugar desconocido' };
+}
+
+// La IP no se guarda tal cual: solo un hash.
+async function huella(req, env) {
+  const ip = req.headers.get('CF-Connecting-IP') || 'sin-ip';
+  const datos = new TextEncoder().encode(`${env.CODIGO}|${ip}`);
+  const h = await crypto.subtle.digest('SHA-256', datos);
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+
+// Devuelve los minutos de bloqueo que faltan (0 = no está bloqueado) y si hay fallos anotados.
+async function bloqueado(env, id) {
+  const r = await env.DB.prepare('SELECT fallos, hasta FROM intentos WHERE id = ?1').bind(id).first();
+  if (!r) return { min: 0, anotado: false };
+  const faltan = r.hasta ? Math.ceil((Date.parse(r.hasta) - Date.now()) / 60000) : 0;
+  return { min: faltan > 0 ? faltan : 0, anotado: true };
+}
+
+// Suma un fallo; devuelve cuántos intentos le quedan (0 = quedó bloqueado).
+async function fallo(env, id) {
+  const r = await env.DB.prepare('SELECT fallos, hasta FROM intentos WHERE id = ?1').bind(id).first();
+  const vencido = r && r.hasta && Date.parse(r.hasta) <= Date.now();
+  const fallos = (r && !vencido ? r.fallos : 0) + 1;
+  const hasta = fallos >= FALLOS_MAX ? new Date(Date.now() + BLOQUEO_MIN * 60000).toISOString() : '';
+  await env.DB.prepare(
+    `INSERT INTO intentos (id, fallos, hasta, actualizado) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT(id) DO UPDATE SET fallos = ?2, hasta = ?3, actualizado = ?4`,
+  ).bind(id, fallos >= FALLOS_MAX ? 0 : fallos, hasta, new Date().toISOString()).run();
+  return Math.max(0, FALLOS_MAX - fallos);
+}
+
+function textoBloqueo(min) {
+  return `Demasiados intentos con un código equivocado. Probá de nuevo en ${min} minuto${min === 1 ? '' : 's'}.`;
 }
 
 // "  María  José " y "maria jose" son la misma persona.
@@ -251,8 +306,28 @@ export default {
     const esCompras = url.pathname === '/compras' || url.pathname.startsWith('/compras/');
     if (!t && !esCompras) return json({ error: 'no encontrado' }, 404, origin);
 
+    const donde = ubicacion(req);
+    const lugar = { 'X-Ubicacion': donde.codigo };
+    if (env.SOLO_REGION && donde.codigo !== env.SOLO_REGION) {
+      return json({ error: `Esta página funciona solo desde Córdoba, y tu conexión aparece en ${donde.nombre}.`, motivo: 'ubicacion' }, 403, origin, lugar);
+    }
+
+    const id = await huella(req, env);
+    const { min, anotado } = await bloqueado(env, id);
+    if (min) return json({ error: textoBloqueo(min), motivo: 'bloqueado' }, 429, origin, lugar);
+
     const codigo = (req.headers.get('X-Codigo') || '').trim().toLowerCase();
-    if (!env.CODIGO || codigo !== env.CODIGO) return json({ error: 'código incorrecto' }, 401, origin);
+    if (env.CODIGO_VIEJO && codigo === env.CODIGO_VIEJO) {
+      return json({ error: 'El código cambió. Pedile el nuevo a Franco.', motivo: 'codigo-viejo' }, 401, origin, lugar);
+    }
+    if (!env.CODIGO || codigo !== env.CODIGO) {
+      const quedan = await fallo(env, id);
+      return quedan
+        ? json({ error: 'Código incorrecto. Te queda 1 intento.', motivo: 'codigo' }, 401, origin, lugar)
+        : json({ error: textoBloqueo(BLOQUEO_MIN), motivo: 'bloqueado' }, 429, origin, lugar);
+    }
+    // Acertó: se olvida el fallo anterior (la clave del registro se cuenta aparte, más abajo).
+    if (anotado && url.pathname !== '/compras/cambios') await env.DB.prepare('DELETE FROM intentos WHERE id = ?1').bind(id).run();
 
     if (esCompras) return compras(req, env, url.pathname, origin, url);
 

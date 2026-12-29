@@ -1,5 +1,5 @@
 // Lista de compras de /ridis/compras: tachar ítems y sumar lo gastado, compartido entre todos.
-import { $, el, norm, crearApi, crearCamino, CLAVE_CODIGO, CLAVE_NOMBRE } from './ridis';
+import { $, el, norm, crearApi, crearCamino, textoAcceso, CLAVE_CODIGO, CLAVE_NOMBRE } from './ridis';
 
 type Item = { id: string; lugar: string; grupo: string; nombre: string; cantidad: string; detalle: string; sabado: number; hecho: number; quien: string };
 type Tipo = 'comida' | 'alcohol';
@@ -209,13 +209,17 @@ export function iniciar(cfg: Config) {
     const ul = $('gastos-lista');
     ul.replaceChildren();
     for (const g of mios) {
-      const borrar = el('button', { type: 'button', class: 'link borrar', 'aria-label': `Borrar el gasto de ${g.nombre}` }, 'Borrar');
-      borrar.addEventListener('click', () => borrarGasto(g));
-      ul.append(el('li', {},
+      const li = el('li', {},
         el('span', {}, el('b', {}, g.nombre), g.tipo === 'alcohol' ? ' · alcohol' : '', g.nota ? ` · ${g.nota}` : ''),
         el('span', { class: 'monto' }, plata(g.monto)),
-        borrar,
-      ));
+      );
+      // Borrar gastos queda para quien edita la lista.
+      if (puedeEditar) {
+        const borrar = el('button', { type: 'button', class: 'link borrar', 'aria-label': `Borrar el gasto de ${g.nombre}` }, 'Borrar');
+        borrar.addEventListener('click', () => borrarGasto(g));
+        li.append(borrar);
+      }
+      ul.append(li);
     }
     $('gastos-total').textContent = mios.length ? `Total en ${nombreLugar(cfg.lugar!)}: ${plata(sumar(mios))}` : 'Todavía no se cargó ningún gasto acá.';
   }
@@ -239,7 +243,7 @@ export function iniciar(cfg: Config) {
   async function borrarGasto(g: Gasto) {
     if (!confirm(`¿Borrar el gasto de ${g.nombre} por ${plata(g.monto)}?`)) return;
     try {
-      await apiRuta('/compras/borrar', { id: g.id });
+      await apiRuta('/compras/borrar', { id: g.id, nombre: yo() });
       gastos = gastos.filter((x) => x.id !== g.id);
       pintarGastos();
     } catch {
@@ -471,7 +475,7 @@ export function iniciar(cfg: Config) {
     } catch (e: any) {
       localStorage.removeItem(CLAVE_CODIGO);
       $('acceso').hidden = false;
-      mostrarError($('acceso-error'), e.status === 401 ? 'Código incorrecto.' : 'No se pudo conectar. Probá de nuevo en un rato.');
+      mostrarError($('acceso-error'), textoAcceso(e));
     }
   }
 

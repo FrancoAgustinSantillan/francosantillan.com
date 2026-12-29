@@ -71,3 +71,11 @@ CREATE TABLE IF NOT EXISTS cambios (
   despues TEXT NOT NULL DEFAULT '',
   creado TEXT NOT NULL
 );
+
+-- Intentos fallidos por conexión (hash de la IP, nunca la IP). hasta = bloqueado hasta esa hora.
+CREATE TABLE IF NOT EXISTS intentos (
+  id TEXT PRIMARY KEY,
+  fallos INTEGER NOT NULL DEFAULT 0,
+  hasta TEXT NOT NULL DEFAULT '',
+  actualizado TEXT NOT NULL
+);

@@ -23,9 +23,14 @@ export function crearApi(base: string, ruta: string, codigo: () => string) {
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status, motivo: data.motivo });
     return data;
   };
+}
+
+// Texto para el error al entrar: el del servidor si es de acceso (código, bloqueo, ubicación), si no, de conexión.
+export function textoAcceso(e: any) {
+  return [401, 403, 429].includes(e?.status) && e.message ? e.message : 'No se pudo conectar. Probá de nuevo en un rato.';
 }
 
 // El camino de arriba: avanzar(0..100) mueve al viajero hasta la casa.

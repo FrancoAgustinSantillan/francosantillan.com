@@ -116,7 +116,7 @@ const config = {
 
   <script id="config" type="application/json" set:html={JSON.stringify(config)} />
   <script>
-    import { $, norm, el, crearApi, crearCamino, barra, ranking as armarRanking, CLAVE_CODIGO, CLAVE_NOMBRE } from '../scripts/ridis';
+    import { $, norm, el, crearApi, crearCamino, barra, ranking as armarRanking, CLAVE_CODIGO, CLAVE_NOMBRE, textoAcceso } from '../scripts/ridis';
     type Voto = { nombre: string; dias: string[]; ninos: number; comidas: string[]; comentario: string };
     const cfg = JSON.parse(document.getElementById('config')!.textContent!);
     const TOTAL = 5;
@@ -301,7 +301,7 @@ const config = {
         localStorage.removeItem(CLAVE_CODIGO);
         $('acceso').hidden = false;
         const err = $('acceso-error');
-        err.textContent = e.status === 401 ? 'Código incorrecto.' : 'No se pudo conectar. Probá de nuevo en un rato.';
+        err.textContent = textoAcceso(e);
         err.hidden = false;
       }
     }
