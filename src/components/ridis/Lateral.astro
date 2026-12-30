@@ -7,6 +7,7 @@ import { lugares } from '../../data/ridis';
 const path = Astro.url.pathname.replace(/\/?$/, '/');
 const enCompras = path.startsWith('/ridis/compras/');
 const actual = (href: string) => (path === href ? 'page' : undefined);
+const conBuscador = enCompras && path !== '/ridis/compras/cambios/';
 
 const ico = {
   menu: 'M4 6h16M4 12h16M4 18h16',
@@ -17,6 +18,7 @@ const ico = {
   gastos: 'M3 7.5h18V19H3zM3 7.5 6 4h12l3 3.5M16 13.2h2',
   quienes: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.2a3 3 0 0 1 0 5.6M18 14.8c1.9.6 3 2.4 3 5.2',
   registro: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.2 2',
+  buscar: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 21 21',
   tuyo: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.2 3.6-7 8-7s8 2.8 8 7',
   caret: 'm6 9 6 6 6-6',
   contraer: 'm15 6-6 6 6 6',
@@ -58,6 +60,9 @@ const ico = {
         </div>
       </div>
 
+      <a class="lat-item" href={`${conBuscador ? path : '/ridis/compras/'}#buscar`} title="Buscar una cosa en todas las listas">
+        <svg class="lat-ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ico.buscar} /></svg><span class="lat-label">Buscar</span>
+      </a>
       <a class="lat-item" href="/ridis/compras/#casa" title="Quién lleva qué de su casa">
         <svg class="lat-ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ico.casa} /></svg><span class="lat-label">Quién lleva qué</span>
         <span class="lat-cuenta" data-cuenta="quien-lleva"></span>

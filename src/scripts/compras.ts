@@ -693,13 +693,67 @@ export function iniciar(cfg: Config) {
     }
   }
 
+  // ---------- Buscador: en todas las listas a la vez ----------
+
+  function estadoItem(i: Item) {
+    if (i.hecho) return i.quien ? `✓ comprado por ${i.quien}` : '✓ comprado';
+    if (cobertura(i).cubierto) return textoCasa(i);
+    const partes = [i.llevos.length ? textoCasa(i) : '', i.compra ? `🛒 lo compra ${i.compra}` : ''].filter(Boolean);
+    return partes.length ? partes.join(' · ') : 'falta: nadie se anotó';
+  }
+
+  function pintarBusqueda() {
+    const input = document.getElementById('buscar-texto') as HTMLInputElement | null;
+    if (!input) return;
+    const palabras = norm(input.value).split(' ').filter(Boolean);
+    const info = $('buscar-info');
+    const ul = $('buscar-resultados');
+    if (!palabras.length) {
+      info.hidden = ul.hidden = true;
+      ul.replaceChildren();
+      return;
+    }
+    // Cada palabra tiene que estar en el nombre, para qué es, el grupo o el lugar (sin acentos ni mayúsculas).
+    const halladas = items.filter((i) => {
+      const texto = norm([i.nombre, i.detalle, i.grupo, nombreLugar(i.lugar)].join(' '));
+      return palabras.every((p) => texto.includes(p));
+    });
+    // Primero las que tienen la palabra en el nombre.
+    halladas.sort((a, b) => +!norm(a.nombre).includes(palabras[0]) - +!norm(b.nombre).includes(palabras[0]));
+    info.hidden = false;
+    info.textContent = halladas.length
+      ? `${halladas.length === 1 ? 'Está' : `${halladas.length} cosas`} en ${[...new Set(halladas.map((i) => nombreLugar(i.lugar)))].join(', ')}.`
+      : 'No está en ninguna lista. Si hace falta, pedile a Franco, Ariana o Juan que la agreguen.';
+    ul.hidden = !halladas.length;
+    ul.replaceChildren(...halladas.slice(0, 20).map((i) => {
+      const a = el('a', { href: `/ridis/compras/${i.lugar}/#item-${i.id}` },
+        el('span', { class: 'r-nombre' }, i.nombre),
+        el('span', { class: 'r-cant' }, i.cantidad),
+        el('span', { class: 'r-lugar' }, [nombreLugar(i.lugar), i.detalle].filter(Boolean).join(' · ')),
+        el('span', { class: `r-estado${listo(i) ? ' listo' : ''}` }, estadoItem(i)));
+      return el('li', {}, a);
+    }));
+  }
+
+  // Ir a una cosa de la lista de esta página: la marca un rato.
+  function irAItem(id: string) {
+    const li = document.querySelector<HTMLElement>(`.compras li[data-id="${CSS.escape(id)}"]`);
+    if (!li) return;
+    li.scrollIntoView({ block: 'center' });
+    li.classList.remove('resaltado');
+    void li.offsetWidth; // para que la animación arranque de nuevo
+    li.classList.add('resaltado');
+  }
+
   // Ir a una sección de esta misma página: la abre si es un desplegable.
   function irA(hash: string) {
+    if (hash.startsWith('#item-')) return irAItem(hash.slice(6));
     if (!/^#[a-z-]+$/.test(hash)) return;
     const destino = document.querySelector<HTMLElement>(hash);
     if (!destino || destino.hidden) return;
     if (destino instanceof HTMLDetailsElement) destino.open = true;
     destino.scrollIntoView({ block: 'start' });
+    if (hash === '#buscar') $('buscar-texto').focus({ preventScroll: true });
   }
 
   document.addEventListener('click', (ev) => {
@@ -719,6 +773,7 @@ export function iniciar(cfg: Config) {
     if (cfg.lugar) pintarLista();
     else pintarResumen();
     pintarLateral();
+    pintarBusqueda();
   };
 
   async function refrescar(forzar = false) {
@@ -754,6 +809,7 @@ export function iniciar(cfg: Config) {
 
   if (!cfg.lugar) prepararPersonas();
   else if (hayGastos()) prepararGasto();
+  $('buscar-texto').addEventListener('input', pintarBusqueda);
   $('acceso').addEventListener('submit', (ev) => {
     ev.preventDefault();
     codigo = $<HTMLInputElement>('codigo').value.trim().toLowerCase();
