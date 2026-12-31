@@ -3,6 +3,7 @@
 // POST /votos    -> guarda o actualiza el voto de una persona, por nombre
 // GET  /bebidas  -> todos los votos de bebidas
 // POST /bebidas  -> igual que /votos, para bebidas
+// GET  /menu            -> el menú de cada día con las recetas (está en D1, tabla textos: tiene lo de Ariana)
 // GET  /compras         -> la lista de compras y lo gastado
 // POST /compras/tachar  -> marca o desmarca un ítem {id, hecho, nombre}
 // POST /compras/comprar -> alguien se anota para comprarlo {id, nombre, compro} (tachar es cuando ya lo compró)
@@ -381,7 +382,8 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
     const t = TABLAS[url.pathname];
     const esCompras = url.pathname === '/compras' || url.pathname.startsWith('/compras/');
-    if (!t && !esCompras) return json({ error: 'no encontrado' }, 404, origin);
+    const esMenu = url.pathname === '/menu';
+    if (!t && !esCompras && !esMenu) return json({ error: 'no encontrado' }, 404, origin);
 
     const donde = ubicacion(req);
     const lugar = { 'X-Ubicacion': donde.codigo };
@@ -407,6 +409,11 @@ export default {
     if (anotado && url.pathname !== '/compras/cambios') await env.DB.prepare('DELETE FROM intentos WHERE id = ?1').bind(id).run();
 
     if (esCompras) return compras(req, env, url.pathname, origin, url);
+    if (esMenu) {
+      if (req.method !== 'GET') return json({ error: 'método no permitido' }, 405, origin);
+      const fila = await env.DB.prepare("SELECT contenido FROM textos WHERE id = 'menu'").first();
+      return json(fila ? JSON.parse(fila.contenido) : { dias: [] }, 200, origin);
+    }
 
     // Los nombres de tabla y columnas salen de TABLAS, nunca del pedido.
     if (req.method === 'GET') {

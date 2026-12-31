@@ -307,3 +307,16 @@ html.lat-contraido .lat-fila .lat-item { margin-right: 8px; }
 /* Centrada en lo que queda al lado del menú, para no taparlo. */
 html.con-lateral .guia { left: calc(50% + var(--lat-ancho) / 2); width: min(380px, calc(100vw - var(--lat-ancho) - 20px)); }
 
+
+/* Menú y recetas */
+.dia-menu { margin: 26px 0 8px; scroll-margin-top: 12px; }
+.dia-menu .subtitulo .badge { margin-left: 8px; vertical-align: middle; }
+.dia-menu.pasado { opacity: 0.6; }
+.dia-menu.hoy > .subtitulo { color: var(--green); }
+.receta-momento { color: var(--muted); font-weight: 600; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.03em; display: block; }
+.receta-que, .receta-pasos { margin: 4px 0 12px; padding-left: 22px; line-height: 1.5; }
+.receta-que { list-style: disc; }
+.receta-pasos { list-style: decimal; }
+.receta-pasos li { margin-bottom: 8px; }
+.receta-ariana { margin-top: 12px; padding: 10px 12px; border-left: 3px solid var(--green); background: color-mix(in srgb, var(--green) 8%, transparent); border-radius: 8px; }
+.receta-ariana .receta-pasos { margin-bottom: 0; }

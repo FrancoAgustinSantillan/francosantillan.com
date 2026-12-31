@@ -100,3 +100,10 @@ CREATE TABLE IF NOT EXISTS llevos (
   creado TEXT NOT NULL,
   PRIMARY KEY (item, clave)
 );
+
+-- Textos que no van en el repo público (el menú con las recetas tiene lo de Ariana). Se cargan con wrangler.
+CREATE TABLE IF NOT EXISTS textos (
+  id TEXT PRIMARY KEY,
+  contenido TEXT NOT NULL,
+  actualizado TEXT NOT NULL
+);

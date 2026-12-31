@@ -1,0 +1,37 @@
+---
+// Qué se come cada día, con las recetas. El contenido viene del Worker (D1), no del repo: tiene lo de Ariana.
+import Base from '../../layouts/Base.astro';
+import Lateral from '../../components/ridis/Lateral.astro';
+import Escena from '../../components/ridis/Escena.astro';
+import '../../styles/ridis.css';
+import { API } from '../../data/ridis';
+
+const config = { api: API };
+---
+<Base title="Menú y recetas: sierras" description="Qué se come cada día del viaje." noindex sinNav>
+  <Lateral />
+  <Escena />
+
+  <h1 class="titulo">Menú y recetas</h1>
+  <p class="bajada">Qué se come cada día, qué lleva y cómo se hace.</p>
+
+  <form id="acceso" class="paso" autocomplete="off">
+    <label for="codigo">Código para entrar</label>
+    <div class="fila">
+      <input id="codigo" name="codigo" type="password" required autocapitalize="none" />
+      <button type="submit">Entrar</button>
+    </div>
+    <p id="acceso-error" class="error" hidden></p>
+  </form>
+
+  <div id="app" hidden>
+    <nav id="dias-nav" class="otros" aria-label="Días"></nav>
+    <div id="menu"></div>
+  </div>
+
+  <script type="application/json" id="config" set:html={JSON.stringify(config)} />
+  <script>
+    import { iniciarMenu } from '../../scripts/menu';
+    iniciarMenu(JSON.parse(document.getElementById('config')!.textContent!));
+  </script>
+</Base>
