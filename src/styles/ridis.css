@@ -281,3 +281,29 @@ html.lat-contraido .lat-fila .lat-item { margin-right: 8px; }
 @keyframes resaltar { from { background: color-mix(in srgb, var(--amber) 30%, transparent); } to { background: transparent; } }
 .compras li.resaltado { animation: resaltar 2.6s ease-out; border-radius: 8px; }
 
+/* Guía paso a paso */
+.guia-capa { position: fixed; inset: 0; z-index: 90; }
+.guia-foco {
+  position: fixed; z-index: 91; border-radius: 12px; pointer-events: none;
+  box-shadow: 0 0 0 3px var(--amber), 0 0 0 9999px rgba(10, 20, 15, 0.58);
+}
+.guia-foco[hidden] { display: none; }
+.guia-capa:has(+ .guia-foco[hidden]) { background: rgba(10, 20, 15, 0.58); }
+.guia {
+  position: fixed; z-index: 92; left: 50%; transform: translateX(-50%);
+  width: min(380px, calc(100vw - 24px)); box-sizing: border-box; padding: 16px 18px 12px;
+  background: var(--surface); color: var(--fg); border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+.guia[data-lugar='abajo'] { bottom: 16px; }
+.guia[data-lugar='arriba'] { top: 16px; }
+.guia[data-lugar='medio'] { top: 50%; transform: translate(-50%, -50%); }
+.guia-arriba { display: flex; justify-content: space-between; align-items: center; }
+.guia-cuenta { color: var(--muted); font-size: 0.84rem; }
+.guia-titulo { font-size: 1.12rem; margin: 6px 0 4px; text-transform: none; letter-spacing: normal; color: var(--fg); }
+.guia-texto { margin: 0 0 14px; line-height: 1.45; }
+.guia-botones { display: flex; justify-content: flex-end; gap: 10px; }
+.guia-botones button[hidden] { display: none; }
+.guia-apagar { display: block; margin: 10px auto 0; font-size: 0.86rem !important; color: var(--muted) !important; }
+/* Centrada en lo que queda al lado del menú, para no taparlo. */
+html.con-lateral .guia { left: calc(50% + var(--lat-ancho) / 2); width: min(380px, calc(100vw - var(--lat-ancho) - 20px)); }
+

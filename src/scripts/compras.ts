@@ -1,5 +1,6 @@
 // Lista de compras de /ridis/compras: tachar ítems y sumar lo gastado, compartido entre todos.
 import { $, el, norm, crearApi, crearCamino, textoAcceso, CLAVE_CODIGO, CLAVE_NOMBRE } from './ridis';
+import { prepararGuia, type Paso } from './guia';
 
 type Item = {
   id: string; lugar: string; grupo: string; nombre: string; cantidad: string; detalle: string; sabado: number; hecho: number; quien: string;
@@ -767,6 +768,47 @@ export function iniciar(cfg: Config) {
     }
   });
 
+  // ---------- Guía paso a paso ----------
+
+  // Abre un desplegable para señalar lo que tiene adentro.
+  const abrirDesplegable = (id: string) => () => {
+    const d = document.getElementById(id);
+    if (d instanceof HTMLDetailsElement) d.open = true;
+  };
+
+  function pasosGuia(): Paso[] {
+    if (!cfg.lugar) return [
+      { titulo: 'Así se usan las compras del viaje', texto: 'Te muestro en un minuto cómo anotar lo que comprás, lo que llevás de casa y lo que pagaste. Lo podés saltar cuando quieras.' },
+      { donde: '#yo', titulo: 'Primero, tu nombre', texto: 'Ponelo acá una sola vez. Con él queda anotado quién compró cada cosa, quién pagó y qué llevás vos.' },
+      { donde: '#buscar', titulo: '¿No encontrás algo?', texto: 'Escribilo acá y lo busca en todas las listas a la vez. Tocás el resultado y te lleva a esa cosa.' },
+      { donde: '#lugares', titulo: 'Una lista por lugar', texto: 'Carnicería, súper, verdulería… Tocá un lugar para ver qué hay que comprar ahí, tachar lo que ya tenés y cargar lo que pagaste.' },
+      { donde: '#lateral .lat-tuyo', titulo: 'Lo tuyo', texto: 'Tu lista personal: lo que te anotaste para comprar, lo que llevás de casa y lo que pagaste. Sirve para no olvidarte nada.' },
+      { donde: '#gastos', titulo: 'Gastos y división', texto: 'Cuánto se gastó en total y quién le pasa plata a quién. Se arma solo con cada gasto que se carga en los lugares.' },
+      { donde: '#lateral', titulo: 'El menú', texto: 'Desde acá vas a todo. Si te olvidás cómo se usa algo, tocá “Cómo se usa” y te muestro de nuevo la guía de esa pantalla.' },
+    ];
+    if (cfg.lugar === 'casa') return [
+      { titulo: 'Para llevar de casa', texto: 'Esto no se compra: cada uno lo trae de su casa. Te muestro cómo anotar lo que llevás.' },
+      { donde: '.compras li .llevar', titulo: 'Anotá lo que llevás', texto: 'Tocá “Llevo de casa” y poné cuánto. Si son varios (por ejemplo, 3 pan dulces), cada uno anota los suyos y se va descontando lo que falta.' },
+      { donde: '.compras li .casa', titulo: 'Quién lo lleva', texto: 'Acá ves quién lleva cada cosa y si falta algo. Lo que ya está cubierto queda en gris.' },
+      { donde: '#lateral .lat-tuyo', titulo: 'No te olvides nada', texto: 'En “Lo tuyo” queda la lista de todo lo que tenés que llevar.' },
+    ];
+    const lugar = nombreLugar(cfg.lugar);
+    return [
+      { titulo: `La lista de ${lugar}`, texto: 'Te muestro cómo anotar una compra y cómo cargar lo que pagaste. Lo podés saltar cuando quieras.' },
+      { donde: '#yo', titulo: 'Tu nombre', texto: 'Si no lo pusiste, ponelo acá: así queda anotado quién compró y quién pagó.' },
+      { donde: '.compras li .comprar', titulo: '¿Lo vas a comprar vos?', texto: 'Tocá “Lo compro yo” antes de ir. Queda a tu nombre, así nadie más lo compra, pero sigue sin tachar hasta que lo compres.' },
+      { donde: '.compras li .item', titulo: 'Tachá cuando lo tengas', texto: 'Cuando ya está en el changuito, tocá la cosa para tacharla. Todos ven al instante que ya se compró. Si te equivocaste, tocala de nuevo.' },
+      { donde: '.compras li .llevar', titulo: '¿Lo tenés en casa?', texto: 'Tocá “Llevo de casa” y poné cuánto llevás. Se descuenta de lo que falta comprar.' },
+      { donde: '#gastos-aca', antes: abrirDesplegable('gastos-aca'), titulo: 'Cargar lo que pagaste', texto: 'Cuando pagues, cargá el gasto acá. Si fueron varios tickets o pagaron distintas personas, cargá cada uno por separado.' },
+      { donde: '#g-nombre', antes: abrirDesplegable('gastos-aca'), titulo: 'Quién pagó', texto: 'Si pusiste tu nombre arriba, ya viene puesto. Si pagó otro, cambialo.' },
+      { donde: '#g-monto', antes: abrirDesplegable('gastos-aca'), titulo: 'Cuánto', texto: 'El total del ticket en pesos, por ejemplo 45.000.' },
+      { donde: '#gasto .tipo', antes: abrirDesplegable('gastos-aca'), titulo: '¿Es alcohol?', texto: 'El alcohol se divide solo entre los que toman. Si en un ticket hay alcohol y otras cosas, cargalo en dos partes.' },
+      { donde: '#gasto button[type=submit]', antes: abrirDesplegable('gastos-aca'), titulo: 'Sumar gasto', texto: 'Tocá “Sumar gasto” y listo: la división de quién le pasa a quién se arma sola en el resumen.' },
+    ];
+  }
+
+  const guia = prepararGuia(!cfg.lugar ? 'resumen' : cfg.lugar === 'casa' ? 'casa' : 'lugar', pasosGuia);
+
   // ---------- Arranque ----------
 
   const pintar = () => {
@@ -798,6 +840,7 @@ export function iniciar(cfg: Config) {
       pintar();
       pintarYo();
       if (location.hash) irA(location.hash); // venía de un link del menú
+      else guia.alEntrar();
       setInterval(refrescar, 10000);
       document.addEventListener('visibilitychange', () => refrescar());
     } catch (e: any) {
